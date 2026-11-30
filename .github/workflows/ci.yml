@@ -65,6 +65,7 @@ jobs:
           printf '%s' "$PROHIBITED_IDENTITY_CATALOG" > "$HOME/.config/arbora/governance/prohibited-identities.json"
         fi
       rust: true
+      rust-manifest-path: native/tuig/Cargo.toml
       timeout-minutes: 15
 
   main-gates:
@@ -86,6 +87,7 @@ jobs:
           printf '%s' "$PROHIBITED_IDENTITY_CATALOG" > "$HOME/.config/arbora/governance/prohibited-identities.json"
         fi
       rust: true
+      rust-manifest-path: native/tuig/Cargo.toml
       all-files: true
       timeout-minutes: 60
 
