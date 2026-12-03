@@ -84,6 +84,7 @@ impl ArboraClient {
 }
 
 /// Attach and return the session with the text to show above the first prompt.
+// contract: TUIG-RUNTIME-R013.1
 pub async fn open(client: &ArboraClient, workspace_root: &str) -> (Option<Workstream>, String) {
     open_as(client, workspace_root, session_identity()).await
 }
@@ -106,6 +107,7 @@ async fn open_as(
 }
 
 /// Write the exit checkpoint and detach; the notice is empty on success.
+// contract: TUIG-RUNTIME-R013.1
 pub async fn close(client: &ArboraClient, stream: Workstream) -> String {
     match client.workstream_close(stream.session_id()).await {
         Ok(()) => String::new(),
