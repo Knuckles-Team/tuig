@@ -177,3 +177,4 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
 - [ ] T171 [US5] TUIG-RUNTIME-R013.2 Hot-path proof: a harness checkpoint reaches the terminal.
 - [ ] T172 [US5] TUIG-RUNTIME-R013 Workstream peer.
 - [ ] T173 [US5] TUIG-RUNTIME-R017 The shared state-machine census runs on this repository in staged mode.
+- [ ] T174 [US1] TUIG-RUNTIME-R001.9 Remote negotiation prefers a post-quantum hybrid key exchange with verification unchanged.
