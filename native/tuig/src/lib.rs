@@ -259,6 +259,11 @@ impl ArboraClient {
     }
 
     fn transport(headers: header::HeaderMap, auth_mode: AuthMode) -> Result<Client, &'static str> {
+        // spec: TUIG-RUNTIME-R001.9
+        // Install the process TLS provider before the first client is built: the
+        // HTTP client reads this default when it builds each TLS config, so the
+        // ML-KEM-class hybrid group is offered first on remote negotiation.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let mut builder = Client::builder();
         if auth_mode == AuthMode::None {
             builder = builder
