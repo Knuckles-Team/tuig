@@ -1782,6 +1782,39 @@ Cross-repo rows. ARBORA-A2A-R001.5.3 through ARBORA-A2A-R001.5.8 define admissio
 
 Open questions for the owner. The clipboard reader choice (TUIG-RUNTIME-R012.5.2.2). Fail-closed behavior when served limits are unavailable (TUIG-RUNTIME-R012.5.2.3).
 
+### Amendment 2026-12-05: post-quantum hybrid TLS preference
+
+TUIG-RUNTIME-R001.9 makes the native client prefer an ML-KEM-class hybrid key
+exchange on remote TLS negotiation without changing certificate verification.
+
+Route. The HTTP client crate keeps its bundled root set and drops its implicit
+crypto provider (`rustls-tls-webpki-roots-no-provider`). A direct `rustls`
+dependency with the `aws-lc-rs` and `prefer-post-quantum` features orders the
+`X25519MLKEM768` hybrid group before the classical groups. `ArboraClient::transport`
+installs that provider as the process default before the first HTTP client is
+built. The HTTP client reads the process default when it builds each TLS config,
+so the public surface and the loopback anonymous-mode behavior are unchanged.
+
+Unchanged invariants. The bundled root set, the full certificate chain and
+hostname verification, the HTTPS-only and credential rules of
+`TUIG-RUNTIME-R001.2`, and the loopback anonymous-mode rules stay as they are.
+The preference changes only the order of the key exchange groups offered in the
+negotiation; classical groups remain available as fallback.
+
+Test design. `native/tuig/tests/tls_preference.rs` asserts offline that the
+installed provider lists the hybrid group first and keeps the classical groups,
+then completes rustls-to-rustls handshakes over an in-memory duplex: a
+hybrid-only server negotiates the hybrid group over TLS 1.3, a classical-only
+server completes with a classical group, and a client that does not trust the
+fixture root fails. A full HTTP-client handshake fixture is not possible
+offline: the HTTP client reads its roots from the bundled set, and injecting a
+test root would change the public surface, which this row forbids. The fixture
+therefore builds its client config exactly as the HTTP client does: process
+provider first, then protocol versions, then roots.
+
+Build implication. The `aws-lc-rs` provider needs a C toolchain on build hosts;
+the CI native job builds on ubuntu-latest, which provides it.
+
 ## Phase 2: Task approach
 
 `tasks.md` follows the rows in dependency order. The producer-side contract row comes first. Rows on independent views run in parallel.
