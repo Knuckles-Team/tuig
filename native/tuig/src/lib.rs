@@ -24,6 +24,8 @@ pub mod task_stream;
 pub mod terminal_event;
 pub mod turn_usage;
 pub mod workstream;
+pub mod world_command;
+pub mod world_view;
 
 #[cfg(test)]
 #[path = "../tests/support/mod.rs"]
