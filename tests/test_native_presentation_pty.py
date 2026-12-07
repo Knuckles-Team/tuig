@@ -32,8 +32,8 @@ def painted_cells(terminal: NativeTerminal) -> set[tuple[Any, Any]]:
     """The foreground/background pairs the renderer actually painted."""
     return {
         (cell.fg, cell.bg)
-        for row in terminal.screen.buffer
-        for cell in row
+        for line in terminal.screen.buffer.values()
+        for cell in line.values()
         if cell.fg not in (None, "default") or cell.bg not in (None, "default")
     }
 
