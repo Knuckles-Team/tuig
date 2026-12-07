@@ -135,10 +135,20 @@ def test_run_surface_end_to_end() -> None:
         )
 
         # A denied read after success clears every prior protected value and
-        # the UI stays responsive without fabricated data.
+        # the UI stays responsive without fabricated data. The refresh clears
+        # the panel immediately and then re-reads, so wait for the denied
+        # read itself to reach the gateway before leaving the panel.
         state["refuse"] = True
         terminal.send(b"r")
         terminal.wait_until(lambda: "Run inspector unavailable" in terminal.shown())
+        terminal.wait_until(
+            lambda: sum(
+                1
+                for path, body, _ in requests
+                if path == "/api/v1/ops/runs.get" and body
+            )
+            == 2
+        )
         shown = terminal.shown()
         assert "Peak context tokens: 44" not in shown
         assert "Current plan revision: 7" not in shown
