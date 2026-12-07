@@ -1245,8 +1245,8 @@ named current gate. No item is inferred closed from a count.
 | QA-V1-26 | Documentation & Governance | AGENTS.md missing sections (row 26) | Resolved: headings asserted | `tests/test_docs_layout.py::test_agents_md_headings` (R009) |
 | QA-V1-27 | Documentation & Governance | No LICENSE file (row 27) | Resolved: tracked MIT license | `tests/test_native_source_quality.py::test_declared_mit_license_is_tracked` (R015.18) |
 | QA-V1-28 | Version Sync Analysis | Version mirrors not tracked (row 28) | Resolved: every mirror tracked | `.bumpversion.cfg` tracks pyproject.toml, docs/concepts.md, uv.lock, native/tuig/Cargo.toml and native/tuig/Cargo.lock (R015.31) |
-| QA-V1-29 | Version Sync Analysis | `.specify/reports/results.json` untracked (row 29) | Resolved: historical report preserved outside mirrors | `tests/test_historical_analysis.py::test_historical_report_preserves_original_bytes` (R015.32) |
-| QA-V1-30 | Version Sync Analysis | `.specify/reports/code_enhancement_report.md` untracked (row 30) | Resolved: historical report preserved outside mirrors | `tests/test_historical_analysis.py::test_historical_report_preserves_original_bytes` (R015.33) |
+| QA-V1-29 | Version Sync Analysis | Historical results.json report in the retired specify reports tree, untracked (row 29) | Resolved: byte-identical archive preserved in Git history | `tests/test_historical_analysis.py::test_historical_report_preserves_original_bytes` (R015.32) |
+| QA-V1-30 | Version Sync Analysis | Historical code_enhancement_report.md report in the retired specify reports tree, untracked (row 30) | Resolved: byte-identical archive preserved in Git history | `tests/test_historical_analysis.py::test_historical_report_preserves_original_bytes` (R015.33) |
 
 R015.67 requires all domain criteria and the complete inventory, without averaging or compensating for failed domains.
 R015.68 requires seventeen independent receipts with no omitted domain or evidence gap.
