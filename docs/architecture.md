@@ -57,6 +57,8 @@ line and the terminal views.
 | `terminal_event` | Terminal event model |
 | `turn_usage` | Turn usage accounting |
 | `workstream` | Workstream attach, exit checkpoint and detach for a coding session |
+| `world_command` | `/world` door parsing into the served world operations, with closed local refusals |
+| `world_view` | Text-first rendering of one served world envelope |
 
 The binary in `main.rs` declares these private modules.
 

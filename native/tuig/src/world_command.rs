@@ -66,85 +66,12 @@ impl WorldCommand {
         let query = parts.next().ok_or(WorldCommandError::MissingArgument)?;
         let rest: Vec<&str> = parts.collect();
         match query {
-            "nearby" => {
-                let (lat, lon, radius) = Self::three_numbers(&rest)?;
-                Self::check_point(lat, lon)?;
-                if radius <= 0.0 || radius > 20_000.0 {
-                    return Err(WorldCommandError::OutOfRange);
-                }
-                let mut payload = json!({
-                    "latitude": lat,
-                    "longitude": lon,
-                    "radius_km": radius,
-                });
-                Self::add_limit(&mut payload, &rest, 3)?;
-                Ok(Self::new("world.nearby", payload, input))
-            }
-            "bbox" => {
-                if rest.len() < 4 {
-                    return Err(WorldCommandError::MissingArgument);
-                }
-                let west = Self::number(rest[0])?;
-                let south = Self::number(rest[1])?;
-                let east = Self::number(rest[2])?;
-                let north = Self::number(rest[3])?;
-                Self::check_point(south, west)?;
-                Self::check_point(north, east)?;
-                // The served family refuses antimeridian-crossing boxes; the
-                // command refuses them at the door, naming the same limit.
-                if west > east || south > north {
-                    return Err(WorldCommandError::OutOfRange);
-                }
-                let mut payload = json!({
-                    "west": west,
-                    "south": south,
-                    "east": east,
-                    "north": north,
-                });
-                Self::add_limit(&mut payload, &rest, 4)?;
-                Ok(Self::new("world.bbox", payload, input))
-            }
-            "track" => {
-                let asset = rest
-                    .first()
-                    .copied()
-                    .ok_or(WorldCommandError::MissingArgument)?;
-                if asset.is_empty() || asset.len() > 512 || asset.chars().any(char::is_control) {
-                    return Err(WorldCommandError::OutOfRange);
-                }
-                Ok(Self::new("world.track", json!({ "asset": asset }), input))
-            }
-            "timeline" => {
-                if rest.len() < 2 {
-                    return Err(WorldCommandError::MissingArgument);
-                }
-                let start = Self::time_bound(rest[0])?;
-                let end = Self::time_bound(rest[1])?;
-                // An inverted window refuses at the door, as the family does.
-                if let (Some(from), Some(to)) = (start.as_f64(), end.as_f64())
-                    && from > to
-                {
-                    return Err(WorldCommandError::InvertedWindow);
-                }
-                let mut payload = json!({ "start": start, "end": end });
-                Self::add_limit(&mut payload, &rest, 2)?;
-                Ok(Self::new("world.timeline", payload, input))
-            }
+            "nearby" => Self::parse_nearby(&rest, input),
+            "bbox" => Self::parse_bbox(&rest, input),
+            "track" => Self::parse_track(&rest, input),
+            "timeline" => Self::parse_timeline(&rest, input),
             "layers" => Ok(Self::new("world.layers.rollup", json!({}), input)),
-            "resolve" => {
-                let entity = rest
-                    .first()
-                    .copied()
-                    .ok_or(WorldCommandError::MissingArgument)?;
-                if entity.is_empty() || entity.len() > 512 || entity.chars().any(char::is_control) {
-                    return Err(WorldCommandError::OutOfRange);
-                }
-                Ok(Self::new(
-                    "world.entity.resolve",
-                    json!({ "entity": entity }),
-                    input,
-                ))
-            }
+            "resolve" => Self::parse_resolve(&rest, input),
             _ => Err(WorldCommandError::UnknownQuery),
         }
     }
@@ -227,6 +154,90 @@ impl WorldCommand {
     /// The question text the view renders above the table.
     pub fn question(&self) -> &str {
         &self.question
+    }
+}
+
+/// The door's per-query parsers: one query per function, each refusing
+/// its own case, so the dispatcher above stays a readable map.
+impl WorldCommand {
+    fn parse_nearby(rest: &[&str], input: &str) -> Result<Self, WorldCommandError> {
+        let (lat, lon, radius) = Self::three_numbers(rest)?;
+        Self::check_point(lat, lon)?;
+        if radius <= 0.0 || radius > 20_000.0 {
+            return Err(WorldCommandError::OutOfRange);
+        }
+        let mut payload = json!({
+            "latitude": lat,
+            "longitude": lon,
+            "radius_km": radius,
+        });
+        Self::add_limit(&mut payload, rest, 3)?;
+        Ok(Self::new("world.nearby", payload, input))
+    }
+
+    fn parse_bbox(rest: &[&str], input: &str) -> Result<Self, WorldCommandError> {
+        if rest.len() < 4 {
+            return Err(WorldCommandError::MissingArgument);
+        }
+        let west = Self::number(rest[0])?;
+        let south = Self::number(rest[1])?;
+        let east = Self::number(rest[2])?;
+        let north = Self::number(rest[3])?;
+        Self::check_point(south, west)?;
+        Self::check_point(north, east)?;
+        // The served family refuses antimeridian-crossing boxes; the
+        // command refuses them at the door, naming the same limit.
+        if west > east || south > north {
+            return Err(WorldCommandError::OutOfRange);
+        }
+        let mut payload = json!({
+            "west": west,
+            "south": south,
+            "east": east,
+            "north": north,
+        });
+        Self::add_limit(&mut payload, rest, 4)?;
+        Ok(Self::new("world.bbox", payload, input))
+    }
+
+    /// A served asset or entity name: present, sane in length, control-free.
+    fn identifier(token: Option<&str>) -> Result<String, WorldCommandError> {
+        let value = token.ok_or(WorldCommandError::MissingArgument)?;
+        if value.is_empty() || value.len() > 512 || value.chars().any(char::is_control) {
+            return Err(WorldCommandError::OutOfRange);
+        }
+        Ok(value.to_owned())
+    }
+
+    fn parse_track(rest: &[&str], input: &str) -> Result<Self, WorldCommandError> {
+        let asset = Self::identifier(rest.first().copied())?;
+        Ok(Self::new("world.track", json!({ "asset": asset }), input))
+    }
+
+    fn parse_timeline(rest: &[&str], input: &str) -> Result<Self, WorldCommandError> {
+        if rest.len() < 2 {
+            return Err(WorldCommandError::MissingArgument);
+        }
+        let start = Self::time_bound(rest[0])?;
+        let end = Self::time_bound(rest[1])?;
+        // An inverted window refuses at the door, as the family does.
+        if let (Some(from), Some(to)) = (start.as_f64(), end.as_f64())
+            && from > to
+        {
+            return Err(WorldCommandError::InvertedWindow);
+        }
+        let mut payload = json!({ "start": start, "end": end });
+        Self::add_limit(&mut payload, rest, 2)?;
+        Ok(Self::new("world.timeline", payload, input))
+    }
+
+    fn parse_resolve(rest: &[&str], input: &str) -> Result<Self, WorldCommandError> {
+        let entity = Self::identifier(rest.first().copied())?;
+        Ok(Self::new(
+            "world.entity.resolve",
+            json!({ "entity": entity }),
+            input,
+        ))
     }
 }
 
