@@ -165,6 +165,10 @@ def test_full_presentation_qualification() -> None:
             bright.wait_until(lambda: "Compose one task" in bright.shown())
             assert painted_cells(bright), "the registered theme must paint"
             assert "Compose one task" in bright.shown()
+            # The composer is modal: 'q' would type into it, so review the
+            # session view first and quit from there.
+            bright.send(b"\x1b")
+            bright.wait_until(lambda: "Compose one task" not in bright.shown())
             bright.quit()
         finally:
             bright.close()
