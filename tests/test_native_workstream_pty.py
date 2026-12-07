@@ -12,7 +12,7 @@ import pytest
 from tests.test_native_public_details_pty import NativeTerminal
 
 pytestmark = [
-    pytest.mark.spec("TUIG-RUNTIME-R013.2"),
+    pytest.mark.spec("TUIG-RUNTIME-R013", "TUIG-RUNTIME-R013.2"),
     pytest.mark.skipif(
         not os.environ.get("TUI_NATIVE_TEST_BINARY"),
         reason="Requires compiled native executable",
