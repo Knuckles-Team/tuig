@@ -153,9 +153,12 @@ fn clipboard_image_becomes_attachment_and_text_clipboard_pastes_text() {
     assert!(matches!(paste, ClipboardPaste::Unavailable));
     assert_eq!(CLIPBOARD_UNAVAILABLE, "clipboard image unavailable");
 
-    // A corrupt clipboard image refuses instead of becoming an attachment.
+    // A corrupt clipboard image refuses instead of becoming an attachment:
+    // the full PNG signature without a readable IHDR is a corrupt header.
     assert_eq!(
-        paste_clipboard(ClipboardContent::Image(vec![0x89, b'P', b'N', b'G'])),
+        paste_clipboard(ClipboardContent::Image(vec![
+            0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n',
+        ])),
         Err(AttachmentRefusal::CorruptHeader)
     );
 
