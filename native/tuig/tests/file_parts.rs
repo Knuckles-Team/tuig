@@ -216,7 +216,10 @@ async fn oversized_file_part_makes_no_request() {
             .contains("request byte limit")
     );
     assert_eq!(
-        check_group(&[image.clone(); 3], Some(&served)),
+        check_group(
+            &[image.clone(), image.clone(), image.clone()],
+            Some(&served),
+        ),
         Err(AttachmentRefusal::OverCountLimit)
     );
     assert!(

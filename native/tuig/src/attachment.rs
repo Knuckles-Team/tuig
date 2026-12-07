@@ -86,7 +86,7 @@ impl AttachmentLimits {
                 .as_u64()?
                 .try_into()
                 .ok()
-                .filter(|bytes: &usize| !bytes.is_zero())
+                .filter(|bytes: &usize| *bytes != 0)
         };
         Some(Self {
             media_types: kinds,
@@ -518,7 +518,10 @@ mod tests {
         );
         assert_eq!(image.check(None), Err(AttachmentRefusal::LimitsUnavailable));
         assert_eq!(
-            check_group(&[image.clone(); 3], Some(&limits)),
+            check_group(
+                &[image.clone(), image.clone(), image.clone()],
+                Some(&limits),
+            ),
             Err(AttachmentRefusal::OverCountLimit)
         );
         let pair = [
