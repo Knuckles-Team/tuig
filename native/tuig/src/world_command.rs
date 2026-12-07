@@ -121,10 +121,10 @@ impl WorldCommand {
                 let start = Self::time_bound(rest[0])?;
                 let end = Self::time_bound(rest[1])?;
                 // An inverted window refuses at the door, as the family does.
-                if let (Some(from), Some(to)) = (start.as_f64(), end.as_f64()) {
-                    if from > to {
-                        return Err(WorldCommandError::InvertedWindow);
-                    }
+                if let (Some(from), Some(to)) = (start.as_f64(), end.as_f64())
+                    && from > to
+                {
+                    return Err(WorldCommandError::InvertedWindow);
                 }
                 let mut payload = json!({ "start": start, "end": end });
                 Self::add_limit(&mut payload, &rest, 2)?;
