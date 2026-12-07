@@ -1,4 +1,5 @@
 pub mod acp;
+pub mod attachment;
 pub mod clock;
 pub mod coding_approval;
 pub mod correlation;
@@ -61,6 +62,8 @@ pub struct TaskSubmission {
     context_id: Option<String>,
     tool_task: Option<one_shot::OneShotRequest>,
     model_profile: Option<String>,
+    /// Pending images, each sent as one bounded file part beside the text part.
+    attachments: Vec<attachment::Attachment>,
 }
 
 impl TaskSubmission {
@@ -77,6 +80,7 @@ impl TaskSubmission {
             context_id: None,
             tool_task: None,
             model_profile: None,
+            attachments: Vec::new(),
         })
     }
 
@@ -88,6 +92,7 @@ impl TaskSubmission {
             context_id: None,
             tool_task: Some(request.clone()),
             model_profile: None,
+            attachments: Vec::new(),
         }
     }
 
@@ -112,8 +117,22 @@ impl TaskSubmission {
         self
     }
 
+    /// Carry the caller's pending images. Each becomes one bounded A2A file
+    /// part beside the text part; the served-limit checks of
+    /// `attachment::check_group` gate the send before this submission runs.
+    // spec: TUIG-RUNTIME-R012.5.2.5
+    pub fn with_attachments(mut self, attachments: Vec<attachment::Attachment>) -> Self {
+        self.attachments = attachments;
+        self
+    }
+
     pub fn message_id(&self) -> &str {
         &self.message_id
+    }
+
+    /// The pending images carried by this submission (the composer draft).
+    pub fn attachments(&self) -> &[attachment::Attachment] {
+        &self.attachments
     }
 }
 
@@ -331,10 +350,16 @@ impl ArboraClient {
             Some(request) => request.message_part(),
             None => serde_json::json!({"kind": "text", "text": submission.prompt}),
         };
+        let mut parts = vec![part];
+        // Each pending image rides beside the text part as one bounded file
+        // part; the file name is a label, never a path sent to Arbora.
+        for attachment in &submission.attachments {
+            parts.push(attachment.file_part());
+        }
         let mut message = serde_json::json!({
             "kind": "message", "role": "user",
             "messageId": submission.message_id(),
-            "parts": [part],
+            "parts": parts,
         });
         if let Some(context_id) = &submission.context_id {
             message["contextId"] = serde_json::json!(context_id);
