@@ -334,7 +334,7 @@ async fn nested_hierarchy_navigation_keeps_composer() {
     let screen: String = terminal
         .backend()
         .buffer()
-        .content
+        .content()
         .iter()
         .map(|cell| cell.symbol())
         .collect();
