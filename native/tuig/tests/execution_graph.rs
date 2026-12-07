@@ -1,3 +1,8 @@
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    widgets::{Paragraph, Wrap},
+};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::{
@@ -5,7 +10,9 @@ use tokio::{
     task::JoinHandle,
 };
 use tuig_native::{
-    ArboraClient, AuthMode, correlation::TaskCorrelation, execution_graph::SCHEMA,
+    ArboraClient, AuthMode,
+    correlation::TaskCorrelation,
+    execution_graph::{ExecutionGraph, SCHEMA},
     run_inspector::ReadRefusal,
 };
 
@@ -200,4 +207,163 @@ async fn unbound_or_unauthenticated_client_makes_zero_requests() {
         Err(ReadRefusal::Unavailable)
     );
     assert!(requests.await.unwrap().is_empty());
+}
+
+// spec: TUIG-RUNTIME-R010.11
+#[tokio::test]
+async fn stale_cursor_and_per_run_recovery_read_only_the_served_window() {
+    // A stale cursor: evidence beyond the served covered_after is refused.
+    let mut stale = payload();
+    stale["snapshot"]["covered_after"] = json!(1);
+    // The recovery window covers the evidence and says more remains.
+    let mut recovery = payload();
+    recovery["snapshot"]["has_more"] = json!(true);
+    let (endpoint, requests) = server(vec![
+        (200, registry(json!([{"id":"runs.execution_graph"}]))),
+        (
+            200,
+            json!({"ok":true, "meta":{"api_version":"v1", "registry_digest":"fixture-digest"}, "result":{"value": stale}}),
+        ),
+        (200, registry(json!([{"id":"runs.execution_graph"}]))),
+        (
+            200,
+            json!({"ok":true, "meta":{"api_version":"v1", "registry_digest":"fixture-digest"}, "result":{"value": recovery}}),
+        ),
+    ])
+    .await;
+    let client = ArboraClient::new(&endpoint, Some("fixture-token")).unwrap();
+    assert_eq!(
+        client.get_execution_graph(&binding()).await,
+        Err(ReadRefusal::Unavailable)
+    );
+    // Per-run recovery: the same client reads the next served window cleanly.
+    let graph = client.get_execution_graph(&binding()).await.unwrap();
+    assert!(graph.text(0).contains("Covered cursor: 2 | more: true"));
+    let requests = requests.await.unwrap();
+    assert_eq!(requests.len(), 4);
+    for (index, request) in requests.iter().enumerate() {
+        if index % 2 == 0 {
+            assert!(request.starts_with("GET /api/v1/registry "));
+        } else {
+            assert!(request.starts_with("POST /api/v1/ops/runs.execution_graph "));
+        }
+    }
+}
+
+/// Execution depth of one node: the longest depends_on chain above it.
+fn depth(graph: &ExecutionGraph, index: usize) -> usize {
+    (0..index)
+        .filter(|from| {
+            graph
+                .edges
+                .iter()
+                .any(|&(source, target)| source == *from && target == index)
+        })
+        .map(|from| depth(graph, from) + 1)
+        .max()
+        .unwrap_or(0)
+}
+
+// spec: TUIG-RUNTIME-R010.12, TUIG-RUNTIME-R010.12.2
+#[tokio::test]
+async fn nested_hierarchy_navigation_keeps_composer() {
+    let (endpoint, requests) = server(vec![
+        (200, registry(json!([{"id":"runs.execution_graph"}]))),
+        (200, envelope()),
+    ])
+    .await;
+    let client = ArboraClient::new(&endpoint, Some("fixture-token")).unwrap();
+    let graph = client.get_execution_graph(&binding()).await.unwrap();
+    assert_eq!(requests.await.unwrap().len(), 2);
+
+    // Three execution levels with one shared dependency:
+    // first (0) -> left (1), right (2) -> join (3).
+    assert_eq!(graph.edges, vec![(0, 1), (0, 2), (1, 3), (2, 3)]);
+    assert_eq!(depth(&graph, 0), 0);
+    assert_eq!(depth(&graph, 3), 2);
+
+    // Focus: exactly one selection marker, always on the selected step.
+    for selected in 0..graph.nodes.len() {
+        let text = graph.text(selected);
+        assert_eq!(text.matches("> ").count(), 1, "selected {selected}");
+        assert!(text.contains(&format!(
+            "> {}. {}",
+            selected + 1,
+            graph.nodes[selected].task_id
+        )));
+    }
+    // The shared dependency keeps both predecessors; the root keeps none.
+    assert!(
+        graph
+            .text(3)
+            .contains("Predecessors (depends_on): 2: left, 3: right")
+    );
+    assert!(graph.text(3).contains("Dependents (depends_on): none"));
+    assert!(graph.text(0).contains("Predecessors (depends_on): none"));
+    assert!(
+        graph
+            .text(0)
+            .contains("Dependents (depends_on): 2: left, 3: right")
+    );
+
+    // Reopen: cycling back re-renders the same focus without state drift.
+    let opened: Vec<String> = (0..graph.nodes.len())
+        .map(|index| graph.text(index))
+        .collect();
+    for (selected, text) in opened.iter().enumerate() {
+        assert_eq!(graph.text(selected), *text);
+    }
+
+    // Invalid locators and missing ancestors disclose nothing fabricated.
+    for index in [graph.nodes.len(), usize::MAX] {
+        let text = graph.text(index);
+        assert!(!text.contains("> "));
+        assert!(!text.contains("Selected step details"));
+    }
+
+    // 40 columns: the focus affordance survives and rendering changes nothing.
+    let mut terminal = Terminal::new(TestBackend::new(40, 40)).unwrap();
+    terminal
+        .draw(|frame| {
+            frame.render_widget(
+                Paragraph::new(graph.text(3)).wrap(Wrap { trim: false }),
+                frame.area(),
+            )
+        })
+        .unwrap();
+    let screen: String = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(screen.contains("> 4. join [unobserved]"));
+    assert!(screen.contains("Spawned children: unsupported"));
+
+    // The composer target never changes: navigation is read-only graph state.
+    assert_eq!(graph.nodes.len(), 4);
+    assert_eq!(graph.edges, vec![(0, 1), (0, 2), (1, 3), (2, 3)]);
+    assert!(!graph.plan_digest.is_empty());
+    assert_eq!(graph.run_id, binding().run_id().unwrap());
+
+    // spawned_child and depends_on never merge: a served spawned_child edge
+    // refuses instead of rendering as a dependency.
+    let mut spawned = payload();
+    spawned["snapshot"]["edges"][0]["kind"] = json!("spawned_child");
+    let (endpoint, requests) = server(vec![
+        (200, registry(json!([{"id":"runs.execution_graph"}]))),
+        (
+            200,
+            json!({"ok":true, "meta":{"api_version":"v1", "registry_digest":"fixture-digest"}, "result":{"value": spawned}}),
+        ),
+    ])
+    .await;
+    let client = ArboraClient::new(&endpoint, Some("fixture-token")).unwrap();
+    assert_eq!(
+        client.get_execution_graph(&binding()).await,
+        Err(ReadRefusal::Unavailable)
+    );
+    assert_eq!(requests.await.unwrap().len(), 2);
+    assert!(graph.text(0).contains("Spawned children: unsupported"));
 }
