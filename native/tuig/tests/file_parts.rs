@@ -239,7 +239,7 @@ async fn oversized_file_part_makes_no_request() {
             .contains("unavailable")
     );
     assert_eq!(
-        check_group(&[image.clone()], None),
+        check_group(std::slice::from_ref(&image), None),
         Err(AttachmentRefusal::LimitsUnavailable)
     );
     let jpeg = Attachment {
@@ -400,7 +400,7 @@ async fn paste_path_then_submit_reaches_served_fixture_end_to_end() {
     let (url, requests) = support::fixture(&[], "served-profile").await;
     let client = tuig_native::ArboraClient::new(&url, Some("fixture-token")).unwrap();
     let attachment = Attachment::from_path(&image_path).unwrap();
-    assert!(check_group(&[attachment.clone()], Some(&limits())).is_ok());
+    assert!(check_group(std::slice::from_ref(&attachment), Some(&limits())).is_ok());
     let submission = TaskSubmission::new("what is in this image?")
         .unwrap()
         .with_attachments(vec![attachment]);
