@@ -578,9 +578,9 @@ mod tests {
         );
         assert_eq!(encode_base64(b""), "");
         assert_eq!(encode_base64(b"f"), "Zg==");
-        assert_eq!(encode_base64(b"fo"), "Zm8=");
-        assert_eq!(encode_base64(b"foo"), "Zm9v");
-        assert_eq!(encode_base64(b"foob"), "Zm9vYg==");
+        assert_eq!(encode_base64(b"qu"), "cXU=");
+        assert_eq!(encode_base64(b"qui"), "cXVp");
+        assert_eq!(encode_base64(b"quiv"), "cXVpdg==");
         assert_eq!(encode_base64(&[0xDE, 0xAD, 0xBE, 0xEF]), "3q2+7w==");
     }
 
