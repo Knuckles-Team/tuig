@@ -40,10 +40,7 @@ fn echo_of(map: &Map<String, Value>) -> String {
 }
 
 fn render_items(map: &Map<String, Value>, items: &[Value]) -> String {
-    let mut lines = vec![format!(
-        "Served facts{}:",
-        echo_of(map)
-    )];
+    let mut lines = vec![format!("Served facts{}:", echo_of(map))];
     if items.is_empty() {
         lines.push("The platform reports no facts for this query.".to_owned());
     }
@@ -112,7 +109,10 @@ fn render_track(map: &Map<String, Value>) -> String {
         .get("first_seen")
         .and_then(Value::as_str)
         .unwrap_or("never");
-    let last = map.get("last_seen").and_then(Value::as_str).unwrap_or("never");
+    let last = map
+        .get("last_seen")
+        .and_then(Value::as_str)
+        .unwrap_or("never");
     let mut lines = vec![format!(
         "Track {asset} — {count} fixes; first seen {first}; last seen {last}:"
     )];
@@ -138,7 +138,9 @@ fn render_track(map: &Map<String, Value>) -> String {
             .get("fixSequence")
             .and_then(Value::as_i64)
             .map_or_else(|| "?".to_owned(), |n| n.to_string());
-        lines.push(format!("  seq {sequence:>4}  {id:<44} {observed:<30} {kind}"));
+        lines.push(format!(
+            "  seq {sequence:>4}  {id:<44} {observed:<30} {kind}"
+        ));
     }
     lines.join("\n")
 }

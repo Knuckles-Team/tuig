@@ -543,9 +543,19 @@ impl Session {
             return Ok(());
         };
         self.composer.open = false;
-        if let Some(command) = WorldCommand::parse_command(&text) {
-            self.spawn_world(request, &command);
-            return Ok(());
+        // spec: TUIG-RUNTIME-R020
+        match WorldCommand::parse_command(&text) {
+            Ok(Some(command)) => {
+                self.spawn_world(request, &command);
+                return Ok(());
+            }
+            Ok(None) => {}
+            Err(error) => {
+                // The door refuses the draft locally: the served family never
+                // sees it, and it never becomes a submitted task.
+                self.status = error.message().to_owned();
+                return Ok(());
+            }
         }
         if let Some(command) = OperationCommand::parse_command(&text) {
             self.spawn_operation(request, &command);

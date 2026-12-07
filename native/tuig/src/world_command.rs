@@ -9,7 +9,7 @@
 //! answers; this module owns only the door's local checks.
 // spec: TUIG-RUNTIME-R018
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// The command prefix the composer parses.
 pub const COMMAND: &str = "/world";
@@ -32,14 +32,32 @@ pub enum WorldCommandError {
     InvertedWindow,
 }
 
-impl WorldCommand {
-    /// Recognize a composed draft as a world command.
-    pub fn parse_command(text: &str) -> Option<Self> {
-        let rest = text.strip_prefix(COMMAND)?;
-        if !rest.is_empty() && !rest.starts_with(|c: char| c.is_whitespace()) {
-            return None;
+impl WorldCommandError {
+    /// The honest status line for a refusal at the door.
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::UnknownQuery => "The /world family has no such query.",
+            Self::MissingArgument => "The /world query is missing an argument.",
+            Self::MalformedNumber => "The /world query carries a number the door cannot read.",
+            Self::OutOfRange => "The /world query is out of range.",
+            Self::InvertedWindow => "The /world window runs backwards; swap its bounds.",
         }
-        Self::parse(rest.trim()).ok()
+    }
+}
+
+impl WorldCommand {
+    /// Recognize a composed draft as a world command. A draft that is not a
+    /// world query is `Ok(None)`; a world query the door refuses locally is
+    /// the `Err`, so a malformed draft surfaces at the door and never falls
+    /// through to a submitted task.
+    pub fn parse_command(text: &str) -> Result<Option<Self>, WorldCommandError> {
+        let Some(rest) = text.strip_prefix(COMMAND) else {
+            return Ok(None);
+        };
+        if !rest.is_empty() && !rest.starts_with(|c: char| c.is_whitespace()) {
+            return Ok(None);
+        }
+        Self::parse(rest.trim()).map(Some)
     }
 
     /// Split into a subcommand and arguments; validate locally.
@@ -87,7 +105,10 @@ impl WorldCommand {
                 Ok(Self::new("world.bbox", payload, input))
             }
             "track" => {
-                let asset = rest.first().copied().ok_or(WorldCommandError::MissingArgument)?;
+                let asset = rest
+                    .first()
+                    .copied()
+                    .ok_or(WorldCommandError::MissingArgument)?;
                 if asset.is_empty() || asset.len() > 512 || asset.chars().any(char::is_control) {
                     return Err(WorldCommandError::OutOfRange);
                 }
@@ -111,13 +132,18 @@ impl WorldCommand {
             }
             "layers" => Ok(Self::new("world.layers.rollup", json!({}), input)),
             "resolve" => {
-                let entity =
-                    rest.first().copied().ok_or(WorldCommandError::MissingArgument)?;
-                if entity.is_empty() || entity.len() > 512 || entity.chars().any(char::is_control)
-                {
+                let entity = rest
+                    .first()
+                    .copied()
+                    .ok_or(WorldCommandError::MissingArgument)?;
+                if entity.is_empty() || entity.len() > 512 || entity.chars().any(char::is_control) {
                     return Err(WorldCommandError::OutOfRange);
                 }
-                Ok(Self::new("world.entity.resolve", json!({ "entity": entity }), input))
+                Ok(Self::new(
+                    "world.entity.resolve",
+                    json!({ "entity": entity }),
+                    input,
+                ))
             }
             _ => Err(WorldCommandError::UnknownQuery),
         }
@@ -208,10 +234,16 @@ impl WorldCommand {
 mod tests {
     use super::*;
 
+    /// The parsed command a composed draft must yield.
+    fn world(text: &str) -> WorldCommand {
+        WorldCommand::parse_command(text)
+            .expect("a world draft")
+            .expect("a parsed command")
+    }
+
     #[test]
     fn nearby_routes_to_the_served_operation() {
-        let command =
-            WorldCommand::parse_command("/world nearby 52.52 13.405 50").expect("nearby");
+        let command = world("/world nearby 52.52 13.405 50");
         assert_eq!(command.operation(), "world.nearby");
         assert_eq!(command.payload()["latitude"].as_f64(), Some(52.52));
         assert_eq!(command.payload()["longitude"].as_f64(), Some(13.405));
@@ -219,42 +251,36 @@ mod tests {
         assert!(command.payload().get("limit").is_none());
         assert_eq!(command.question(), "/world nearby 52.52 13.405 50");
         // An explicit limit passes through.
-        let limited =
-            WorldCommand::parse_command("/world nearby 52.52 13.405 50 16").expect("limited");
+        let limited = world("/world nearby 52.52 13.405 50 16");
         assert_eq!(limited.payload()["limit"].as_u64(), Some(16));
     }
 
     #[test]
     fn bbox_track_timeline_layers_and_resolve_route_their_operations() {
-        let bbox = WorldCommand::parse_command("/world bbox 13 52 14 53").expect("bbox");
+        let bbox = world("/world bbox 13 52 14 53");
         assert_eq!(bbox.operation(), "world.bbox");
         assert_eq!(bbox.payload()["west"].as_f64(), Some(13.0));
         assert_eq!(bbox.payload()["north"].as_f64(), Some(53.0));
 
-        let track = WorldCommand::parse_command("/world track D-ABCD").expect("track");
+        let track = world("/world track D-ABCD");
         assert_eq!(track.operation(), "world.track");
         assert_eq!(track.payload()["asset"].as_str(), Some("D-ABCD"));
 
-        let timeline = WorldCommand::parse_command("/world timeline 1733443200 1733443300")
-            .expect("timeline");
+        let timeline = world("/world timeline 1733443200 1733443300");
         assert_eq!(timeline.operation(), "world.timeline");
         assert_eq!(timeline.payload()["start"].as_f64(), Some(1733443200.0));
         // An ISO bound passes through as a string, as the family reads it.
-        let iso = WorldCommand::parse_command(
-            "/world timeline 2024-12-06T00:00:00Z 2024-12-07T00:00:00Z",
-        )
-        .expect("iso");
+        let iso = world("/world timeline 2024-12-06T00:00:00Z 2024-12-07T00:00:00Z");
         assert_eq!(
             iso.payload()["start"].as_str(),
             Some("2024-12-06T00:00:00Z")
         );
 
-        let layers = WorldCommand::parse_command("/world layers").expect("layers");
+        let layers = world("/world layers");
         assert_eq!(layers.operation(), "world.layers.rollup");
         assert_eq!(layers.payload(), &json!({}));
 
-        let resolve =
-            WorldCommand::parse_command("/world resolve fix:D-ABCD:1733443200").expect("resolve");
+        let resolve = world("/world resolve fix:D-ABCD:1733443200");
         assert_eq!(resolve.operation(), "world.entity.resolve");
         assert_eq!(
             resolve.payload()["entity"].as_str(),
@@ -304,8 +330,82 @@ mod tests {
             WorldCommand::parse("gossip 1"),
             Err(WorldCommandError::UnknownQuery)
         );
-        assert!(WorldCommand::parse_command("/worldx 1").is_none());
-        assert!(WorldCommand::parse_command("/world").is_none());
-        assert!(WorldCommand::parse_command("near 52.5 13.4 50").is_none());
+        assert_eq!(WorldCommand::parse_command("/worldx 1"), Ok(None));
+        assert_eq!(WorldCommand::parse_command("near 52.5 13.4 50"), Ok(None));
+        // A malformed world draft surfaces its refusal at the door; a bare
+        // prefix is a missing query, not a submitted task.
+        assert_eq!(
+            WorldCommand::parse_command("/world nearby abc 13.4 50"),
+            Err(WorldCommandError::MalformedNumber)
+        );
+        assert_eq!(
+            WorldCommand::parse_command("/world"),
+            Err(WorldCommandError::MissingArgument)
+        );
+    }
+
+    #[test]
+    fn every_door_arm_refuses_its_own_case() {
+        // A box with fewer than four corners refuses the missing argument.
+        assert_eq!(
+            WorldCommand::parse("bbox 13 52 14"),
+            Err(WorldCommandError::MissingArgument)
+        );
+        // A corner off the sphere refuses out-of-range.
+        assert_eq!(
+            WorldCommand::parse("bbox 13 91 14 53"),
+            Err(WorldCommandError::OutOfRange)
+        );
+        // A timeline with one bound refuses the missing argument.
+        assert_eq!(
+            WorldCommand::parse("timeline 1733443200"),
+            Err(WorldCommandError::MissingArgument)
+        );
+        // A resolve without its entity refuses the missing argument.
+        assert_eq!(
+            WorldCommand::parse("resolve"),
+            Err(WorldCommandError::MissingArgument)
+        );
+        // An over-long or control-bearing asset or entity refuses out-of-range.
+        let long = "x".repeat(513);
+        assert_eq!(
+            WorldCommand::parse(&format!("track {long}")),
+            Err(WorldCommandError::OutOfRange)
+        );
+        assert_eq!(
+            WorldCommand::parse("track a\u{7}"),
+            Err(WorldCommandError::OutOfRange)
+        );
+        assert_eq!(
+            WorldCommand::parse(&format!("resolve {long}")),
+            Err(WorldCommandError::OutOfRange)
+        );
+        // An over-long or control-bearing time bound refuses the malformed
+        // number, as the served family's bound parser would refuse it.
+        assert_eq!(
+            WorldCommand::parse(&format!("timeline {} 1733443200", "x".repeat(65))),
+            Err(WorldCommandError::MalformedNumber)
+        );
+        assert_eq!(
+            WorldCommand::parse("timeline a\u{7} 1733443200"),
+            Err(WorldCommandError::MalformedNumber)
+        );
+        // A limit that is not a number, not in 1..=512 or not whole refuses.
+        assert_eq!(
+            WorldCommand::parse("nearby 52.5 13.4 50 abc"),
+            Err(WorldCommandError::MalformedNumber)
+        );
+        assert_eq!(
+            WorldCommand::parse("nearby 52.5 13.4 50 0"),
+            Err(WorldCommandError::OutOfRange)
+        );
+        assert_eq!(
+            WorldCommand::parse("nearby 52.5 13.4 50 513"),
+            Err(WorldCommandError::OutOfRange)
+        );
+        assert_eq!(
+            WorldCommand::parse("nearby 52.5 13.4 50 1.5"),
+            Err(WorldCommandError::OutOfRange)
+        );
     }
 }
