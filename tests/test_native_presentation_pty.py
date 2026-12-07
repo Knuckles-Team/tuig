@@ -140,10 +140,21 @@ def test_full_presentation_qualification() -> None:
             assert cancels(requests) == 1
 
             # Reduced motion: without input the screen never animates.
-            before = dark.shown()
+            # The cancel's final frame (a detail focus request revealing
+            # its region) may still land, so wait for two consecutive
+            # identical samples before the quiet check; a real animation
+            # keeps changing and still fails the final assertion.
+            previous = dark.shown()
+            for _ in range(4):
+                deadline = time.monotonic() + 0.25
+                dark.wait_until(lambda: time.monotonic() >= deadline)
+                current = dark.shown()
+                if current == previous:
+                    break
+                previous = current
             quiet = time.monotonic() + 1.0
             dark.wait_until(lambda: time.monotonic() >= quiet)
-            assert dark.shown() == before, "the screen animated without input"
+            assert dark.shown() == previous, "the screen animated without input"
             dark.quit()
         finally:
             dark.close()
