@@ -260,7 +260,7 @@ async fn oversized_file_part_makes_no_request() {
         .iter()
         .find(|(path, _)| path == "/a2a")
         .expect("the valid image sends exactly one message/send");
-    let parts = serde_json::from_str::<Value>(&send.1)["params"]["message"]["parts"]
+    let parts = serde_json::from_str::<Value>(&send.1).unwrap()["params"]["message"]["parts"]
         .as_array()
         .unwrap()
         .clone();
