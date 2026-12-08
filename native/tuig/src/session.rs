@@ -23,7 +23,7 @@ use std::sync::Arc;
 use tuig_native::{
     ArboraClient, TaskSnapshot, TaskSubmission, correlation::TaskCorrelation,
     model_choice::ModelChoice, operation_command::OperationCommand, plan_confirm::PlanBinding,
-    served_command::ServedCommand,
+    served_command::ServedCommand, world_command::WorldCommand,
 };
 
 pub type ReadRequest = tokio::task::JoinHandle<Result<ReadStatus, &'static str>>;
@@ -474,6 +474,27 @@ impl Session {
         });
         self.pending = true;
     }
+    fn spawn_world(&mut self, request: &mut ReadRequest, command: &WorldCommand) {
+        request.abort();
+        let client = self.client.clone();
+        let operation = command.operation().to_owned();
+        let payload = command.payload().to_string();
+        let question = command.question().to_owned();
+        self.status = format!("Querying the planet ({operation})...");
+        *request = tokio::spawn(async move {
+            client
+                .invoke_operation(&operation, &payload)
+                .await
+                .map(|value| {
+                    ReadStatus::Operation(format!(
+                        "{question}\n\n{}",
+                        tuig_native::world_view::render(&value)
+                    ))
+                })
+                .map_err(|_| OPERATION_REFUSED)
+        });
+        self.pending = true;
+    }
     fn spawn_served_command(&mut self, request: &mut ReadRequest, command: ServedCommand) {
         request.abort();
         let client = self.client.clone();
@@ -522,6 +543,20 @@ impl Session {
             return Ok(());
         };
         self.composer.open = false;
+        // spec: TUIG-RUNTIME-R020
+        match WorldCommand::parse_command(&text) {
+            Ok(Some(command)) => {
+                self.spawn_world(request, &command);
+                return Ok(());
+            }
+            Ok(None) => {}
+            Err(error) => {
+                // The door refuses the draft locally: the served family never
+                // sees it, and it never becomes a submitted task.
+                self.status = error.message().to_owned();
+                return Ok(());
+            }
+        }
         if let Some(command) = OperationCommand::parse_command(&text) {
             self.spawn_operation(request, &command);
             return Ok(());

@@ -178,3 +178,6 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
 - [ ] T172 [US5] TUIG-RUNTIME-R013 Workstream peer.
 - [ ] T173 [US5] TUIG-RUNTIME-R017 The shared state-machine census runs on this repository in staged mode.
 - [ ] T174 [US1] TUIG-RUNTIME-R001.9 Remote negotiation prefers a post-quantum hybrid key exchange with verification unchanged.
+- [ ] T175 [US1] TUIG-RUNTIME-R018 The /world command family.
+- [ ] T176 [US1] TUIG-RUNTIME-R019 The text-first world view.
+- [ ] T177 [US1] TUIG-RUNTIME-R020 Session routing through the existing client.
