@@ -934,3 +934,143 @@ def test_test_count_per_file():
     py_counter = "".join(f"def test_t{i}():\n    assert True\n\n" for i in range(61))
     assert _rust_test_items(rust_counter) > MAX_TEST_ITEMS
     assert _python_test_items(py_counter) > MAX_TEST_ITEMS
+
+
+TEST_SPEC = ROOT / "specs" / "terminal-runtime" / "test-spec.md"
+FROZEN_ANALYSIS = "17e010c140395735bef41dba5a896ea0000ac99e"
+DOMAIN_MATRIX = "### Per-domain evidence matrix"
+FINDING_INVENTORY = "#### Quality acceptance v1 finding inventory"
+
+
+def _matrix_rows(text: str) -> list[tuple[str, str]]:
+    """(domain, required evidence) per row between the matrix heading and the next section."""
+    if DOMAIN_MATRIX not in text:
+        return []
+    section = text.split(DOMAIN_MATRIX, 1)[1]
+    section = re.split(r"^### ", section, maxsplit=1, flags=re.M)[0]
+    rows: list[tuple[str, str]] = []
+    for line in section.splitlines():
+        line = line.strip()
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) < 2 or cells[0] == "Domain" or set(cells[0]) <= {"-", " "}:
+            continue
+        rows.append((cells[0], cells[1]))
+    return rows
+
+
+def _inventory_rows(text: str) -> list[tuple[str, str, str, str, str]]:
+    """(id, domain, finding, disposition, evidence) per QA-V1 inventory row."""
+    if FINDING_INVENTORY not in text:
+        return []
+    section = text.split(FINDING_INVENTORY, 1)[1]
+    section = re.split(r"^#{2,4} ", section, maxsplit=1, flags=re.M)[0]
+    rows: list[tuple[str, str, str, str, str]] = []
+    for line in section.splitlines():
+        line = line.strip()
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) < 5 or not re.fullmatch(r"QA-V1-\d{2}", cells[0]):
+            continue
+        rows.append((cells[0], cells[1], cells[2], cells[3], cells[4]))
+    return rows
+
+
+def _domains_accept(domains: list[tuple[str, str]]) -> bool:
+    """Every one of the seventeen domains appears once with required evidence."""
+    if len(domains) != 17:
+        return False
+    names = [domain for domain, _evidence in domains]
+    if len(set(names)) != 17:
+        return False
+    return all(evidence.strip() for _domain, evidence in domains)
+
+
+def _receipts_separate(domains: list[tuple[str, str]], preamble: str) -> bool:
+    """Seventeen distinct receipts, each naming evidence rather than a bare grade."""
+    if not _domains_accept(domains):
+        return False
+    if "distinct receipt" not in preamble or "remaining gaps" not in preamble:
+        return False
+    bare = re.compile(r"^(?:[A-F][+-]?|\d+/100|PASS|FAIL|GO|NO[- ]GO)$", re.IGNORECASE)
+    return not any(bare.fullmatch(evidence.strip()) for _domain, evidence in domains)
+
+
+def _inventory_reconciles(rows: list[tuple[str, str, str, str, str]]) -> bool:
+    """Each stable ID is disposed once with evidence; never a count-only closure."""
+    if not rows:
+        return False
+    ids = [row[0] for row in rows]
+    if len(set(ids)) != len(ids):
+        return False
+    for _identifier, domain, finding, disposition, evidence in rows:
+        if not (domain.strip() and finding.strip()):
+            return False
+        if not disposition.startswith(("Resolved", "Not applicable")):
+            return False
+        # Every disposition must name its current gate, test or tracked evidence.
+        if not re.search(
+            r"(?:test_|\.py|ci\.yml|pre-commit|\.cfg|Cargo\.lock)", evidence
+        ):
+            return False
+    return True
+
+
+@pytest.mark.spec("TUIG-RUNTIME-R015.67")
+def test_every_domain_has_passing_evidence():
+    text = TEST_SPEC.read_text()
+    domains = _matrix_rows(text)
+    assert _domains_accept(domains), "the 17-domain matrix must be complete"
+    assert "without averaging or compensating for failed domains" in text
+    for row in range(55, 67):
+        assert f"TUIG-RUNTIME-R015.{row}" in text, f"R015.{row} acceptance row missing"
+    assert FINDING_INVENTORY in text and len(_inventory_rows(text)) == 30
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+    required = workflow["jobs"]["ci-required"]
+    for job in ("gates", "full", "native-checks", "cargo-advisories"):
+        assert job in required["needs"], f"ci-required must aggregate {job}"
+    # Counterexample: one dropped domain fails acceptance without averaging.
+    dropped = [row for row in domains if row[0] != "Test Coverage"]
+    assert not _domains_accept(dropped)
+    assert not _domains_accept(domains + [("Test Coverage", "measured")])
+
+
+@pytest.mark.spec("TUIG-RUNTIME-R015.68")
+def test_seventeen_domain_receipts_are_separate():
+    text = TEST_SPEC.read_text()
+    domains = _matrix_rows(text)
+    assert len(domains) == 17 and len({domain for domain, _ in domains}) == 17
+    section = text.split(DOMAIN_MATRIX, 1)[1]
+    preamble = section.split("| Domain |", 1)[0]
+    assert _receipts_separate(domains, preamble), "each receipt needs checks and gaps"
+    assert "Each entry requires a distinct receipt" in preamble
+    assert "remaining gaps" in preamble
+    # Counterexamples: an omitted domain, a duplicate receipt and a bare grade.
+    assert not _receipts_separate(domains[:16], preamble)
+    assert not _receipts_separate(domains + [domains[0]], preamble)
+    assert not _receipts_separate([("Test Coverage", "Grade: A (90/100)")], preamble)
+    assert not _receipts_separate([("Test Coverage", "A+")], preamble)
+    assert not _receipts_separate(domains, "receipts are graded by the evaluator")
+
+
+@pytest.mark.spec("TUIG-RUNTIME-R015.69")
+def test_findings_reconciled_by_identifier():
+    text = TEST_SPEC.read_text()
+    assert FROZEN_ANALYSIS in text, "the inventory must keep its frozen provenance"
+    rows = _inventory_rows(text)
+    assert len(rows) == 30, "every frozen action-item row needs one stable identifier"
+    assert _inventory_reconciles(rows)
+    assert all(row[0] == f"QA-V1-{index:02d}" for index, row in enumerate(rows, start=1))
+    # The historical report itself stays byte-preserved outside the mirrors.
+    analysis = (ROOT / "tests" / "test_historical_analysis.py").read_text()
+    assert FROZEN_ANALYSIS in analysis
+    # Counterexamples: an open item, missing evidence and closure inferred from a count.
+    opened = [(row[0], row[1], row[2], "Open", row[4]) for row in rows[:1]] + rows[1:]
+    assert not _inventory_reconciles(opened)
+    no_evidence = [(row[0], row[1], row[2], row[3], "") for row in rows]
+    assert not _inventory_reconciles(no_evidence)
+    duplicated = rows + [rows[0]]
+    assert not _inventory_reconciles(duplicated)
+    assert not _inventory_reconciles([])

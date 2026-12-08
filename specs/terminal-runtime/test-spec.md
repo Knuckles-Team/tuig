@@ -1203,6 +1203,51 @@ For each resolved item, record the fix revision and a successful reproduction or
 For each duplicate or non-applicable item, record the source evidence and reviewed reason.
 A missing historical item or unexplained count discrepancy is an inventory gap, not an implicit resolution.
 
+#### Quality acceptance v1 finding inventory
+
+The inventory below reconciles the frozen historical analysis
+(`17e010c140395735bef41dba5a896ea0000ac99e`,
+`plans/spec-source-history/analysis/code_enhancement_report.md`, "Prioritized
+Action Items" rows 1-30) with the current repository. Stable IDs `QA-V1-nn`
+map one historical row each; historical provenance stays separate from new
+scan findings. The retired Python/Textual tree was removed with the
+2026-10-25 native hard cut, so its rows are disposed as retired-source
+non-applicable items with complementary native evidence, or as resolved by a
+named current gate. No item is inferred closed from a count.
+
+| Stable ID | Domain | Historical finding (frozen report row) | Disposition | Resolution evidence |
+|---|---|---|---|---|
+| QA-V1-01 | Codebase Optimization | 33 functions exceed 50 lines (row 1) | Not applicable: retired Python source | Native function sizes measured by `tests/test_native_source_quality.py::test_native_function_size` (R015.1) |
+| QA-V1-02 | Codebase Optimization | Monolithic `commands.py` 1937 lines (row 2) | Not applicable: Python frontend removed | `tests/test_native_only_runtime.py` keeps the tree native-only |
+| QA-V1-03 | Codebase Optimization | Monolithic `client.py` 988 lines (row 3) | Not applicable: retired Python source | `tests/test_native_source_quality.py::test_native_client_complexity` measures the native client (R015.3) |
+| QA-V1-04 | Codebase Optimization | Monolithic `app.py` 1115 lines (row 4) | Not applicable: retired Python source | `tests/test_native_source_quality.py::test_native_event_handler_complexity` measures the native event loop (R015.4) |
+| QA-V1-05 | Codebase Optimization | `text_universal_skills.py` 608 lines (row 5) | Not applicable: retired Python source | `tests/test_native_source_quality.py::test_native_module_size` measures every native module (R015.19) |
+| QA-V1-06 | Codebase Optimization | `input_text_area.py` 692 lines (row 6) | Not applicable: retired Python source | `tests/test_native_source_quality.py::test_native_composer_complexity` measures the native composer (R015.6) |
+| QA-V1-07 | Codebase Optimization | 19 functions with nesting depth above 4 (row 7) | Not applicable: retired Python source | `tests/test_native_source_quality.py::test_native_nesting_depth` (R015.7) |
+| QA-V1-08 | Security Analysis | 225 MEDIUM findings in the retired Python graph (row 8) | Resolved: retired tree removed; current scans configured | Blocking `cargo-advisories` job (cargo-deny over `native/tuig/Cargo.lock`) plus the bandit and secrets hooks in `.pre-commit-config.yaml` (R015.8, R015.57) |
+| QA-V1-09 | Architecture & Design Patterns | 70 god modules above 500 lines (row 9) | Not applicable: retired Python source | `tests/test_native_source_quality.py::test_native_module_size` (R015.19) |
+| QA-V1-10 | Architecture & Design Patterns | 21 classes above 15 methods (row 10) | Not applicable: retired Python source | `tests/test_native_source_quality.py::test_method_count` (R015.20) |
+| QA-V1-11 | Architecture & Design Patterns | No discernible layer architecture (row 11) | Resolved: presentation, client and view seams enforced | `tests/test_native_architecture_traceability.py::test_presentation_adapter_boundary` (R015.21) |
+| QA-V1-12 | Architecture & Design Patterns | Low dependency-injection ratio (row 12) | Resolved: explicit constructor injection | `tests/test_native_source_quality.py::test_dependency_injection` (R015.22); `ArboraClient::new` takes endpoint and credential |
+| QA-V1-13 | Architecture & Design Patterns | 26 top-level Python files (row 13) | Not applicable: retired Python source | `tests/test_native_architecture_traceability.py::test_module_responsibility` (R015.23) |
+| QA-V1-14 | Concept Traceability | 0% concepts fully traced (row 14) | Resolved: every concept names a native owner | `tests/test_native_architecture_traceability.py::test_concept_owner_trace` (R015.24) |
+| QA-V1-15 | Concept Traceability | 6 orphaned concepts (row 15) | Resolved: orphan scan configured | `tests/test_native_architecture_traceability.py::test_orphan_concept_refs` (R015.25) |
+| QA-V1-16 | Concept Traceability | 375 tests missing markers (row 16) | Resolved: every native test binds its row | `tests/test_native_architecture_traceability.py::test_tests_bind_spec_ids` (R015.26) |
+| QA-V1-17 | Concept Traceability | 142 functions missing markers (row 17) | Resolved: significant functions name contracts | `tests/test_native_source_quality.py::test_functions_identify_contracts` (R015.27) |
+| QA-V1-18 | Test Execution | No tests executed (row 18) | Resolved: full suites run in CI | `native-checks` job in `.github/workflows/ci.yml` with `scripts/verify_suite_outcomes.py` no-unexplained-skip verification (R015.52, R015.63) |
+| QA-V1-19 | Project Analysis | Ecosystem marker of the retired tree (row 19) | Not applicable: retired Python source | `tests/test_native_only_runtime.py` records the native-only tree |
+| QA-V1-20 | Documentation & Governance | README missing overview and installation (row 20) | Resolved: README checked | `tests/test_native_source_quality.py::test_readme_purpose_and_installation` (R015.11) |
+| QA-V1-21 | Documentation & Governance | README short (row 21) | Resolved: README content measured against the CLI contract | `tests/test_native_source_quality.py::test_readme_covers_each_entry_point` (R015.12) |
+| QA-V1-22 | Documentation & Governance | README missing a contents list (row 22) | Resolved: navigation checked | `tests/test_native_source_quality.py::test_readme_navigation_reaches_each_section` (R015.13) |
+| QA-V1-23 | Documentation & Governance | README missing installation instructions (row 23) | Resolved: locked install instructions checked | `tests/test_native_source_quality.py::test_locked_install_instructions` (R015.14) |
+| QA-V1-24 | Documentation & Governance | README missing an architecture overview (row 24) | Resolved: architecture section checked | `tests/test_native_source_quality.py::test_readme_explains_architecture` (R015.15) |
+| QA-V1-25 | Documentation & Governance | README missing docs references (row 25) | Resolved: documentation links resolve | `tests/test_native_source_quality.py::test_readme_links_existing_documentation` (R015.16) |
+| QA-V1-26 | Documentation & Governance | AGENTS.md missing sections (row 26) | Resolved: headings asserted | `tests/test_docs_layout.py::test_agents_md_headings` (R009) |
+| QA-V1-27 | Documentation & Governance | No LICENSE file (row 27) | Resolved: tracked MIT license | `tests/test_native_source_quality.py::test_declared_mit_license_is_tracked` (R015.18) |
+| QA-V1-28 | Version Sync Analysis | Version mirrors not tracked (row 28) | Resolved: every mirror tracked | `.bumpversion.cfg` tracks pyproject.toml, docs/concepts.md, uv.lock, native/tuig/Cargo.toml and native/tuig/Cargo.lock (R015.31) |
+| QA-V1-29 | Version Sync Analysis | Historical results.json report in the retired specify reports tree, untracked (row 29) | Resolved: byte-identical archive preserved in Git history | `tests/test_historical_analysis.py::test_historical_report_preserves_original_bytes` (R015.32) |
+| QA-V1-30 | Version Sync Analysis | Historical code_enhancement_report.md report in the retired specify reports tree, untracked (row 30) | Resolved: byte-identical archive preserved in Git history | `tests/test_historical_analysis.py::test_historical_report_preserves_original_bytes` (R015.33) |
+
 R015.67 requires all domain criteria and the complete inventory, without averaging or compensating for failed domains.
 R015.68 requires seventeen independent receipts with no omitted domain or evidence gap.
 R015.69 requires no unresolved actionable finding and a complete historical-to-current reconciliation.

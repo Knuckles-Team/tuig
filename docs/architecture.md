@@ -34,6 +34,7 @@ line and the terminal views.
 | Module | Responsibility |
 |---|---|
 | `acp` | Experimental local headless turn over an owned backend child |
+| `attachment` | Bounded image attachments detected, limited and admitted through Arbora only |
 | `app` | Host terminal entry points re-exported for the binary |
 | `clock` | Injected time source for expiry checks |
 | `coding_approval` | Approval requests, previews and fail-closed decisions |
