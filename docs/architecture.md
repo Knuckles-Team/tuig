@@ -56,6 +56,7 @@ line and the terminal views.
 | `task_output` | Task output extraction and bounds |
 | `task_stream` | Task observation transport |
 | `terminal_event` | Terminal event model |
+| `tls` | TLS client configuration: provider, bundled roots and operator CA |
 | `turn_usage` | Turn usage accounting |
 | `workstream` | Workstream attach, exit checkpoint and detach for a coding session |
 | `world_command` | `/world` door parsing into the served world operations, with closed local refusals |
