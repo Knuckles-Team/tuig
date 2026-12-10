@@ -107,7 +107,7 @@ Success requires the positive and negative scenarios above, installed-client com
 
 ## Assumptions
 
-- A-1: arbora serves the six `world.*` operations (`ARBORA-WORLD-R001`..`R008`) that the `/world` family calls. Status: open. They exist only in arbora pull request #1239, which has not landed. Until it lands, the registry advertises none of them, so every `/world` query refuses before any network call with `OPERATION_REFUSED` ("not advertised in the Arbora registry", `TUIG-RUNTIME-R020`). Work on the family waits for #1239.
+- A-1: arbora serves the six `world.*` operations (`ARBORA-WORLD-R001`..`R008`) that the `/world` family calls. Status: decided D-4. They exist only in arbora pull request #1239, which has not landed. Until it lands, the registry advertises none of them, so every `/world` query refuses before any network call with `OPERATION_REFUSED` ("not advertised in the Arbora registry", `TUIG-RUNTIME-R020`). Work on the family waits for #1239.
 
 ## Traceability
 
