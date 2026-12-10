@@ -23,6 +23,7 @@ pub mod task_history;
 pub mod task_output;
 pub mod task_stream;
 pub mod terminal_event;
+pub mod tls;
 pub mod turn_usage;
 pub mod workstream;
 pub mod world_command;
@@ -34,6 +35,7 @@ mod support;
 
 use correlation::{TaskCorrelation, TaskEvent, TaskState};
 use reqwest::{Client, Url, header};
+use std::path::Path;
 use std::time::Duration;
 
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
@@ -189,6 +191,17 @@ impl ArboraClient {
         token: Option<&str>,
         auth_mode: AuthMode,
     ) -> Result<Self, &'static str> {
+        Self::with_trust(endpoint, token, auth_mode, None)
+    }
+
+    /// A client that also trusts the certificates of `operator_ca`, a PEM file
+    /// (TUIG-RUNTIME-R001.10).
+    pub fn with_trust(
+        endpoint: &str,
+        token: Option<&str>,
+        auth_mode: AuthMode,
+        operator_ca: Option<&Path>,
+    ) -> Result<Self, &'static str> {
         if auth_mode == AuthMode::None && token.is_some() {
             return Err("Anonymous mode cannot use a caller credential");
         }
@@ -196,7 +209,7 @@ impl ArboraClient {
         Self::auth_policy(&url, token, auth_mode)?;
         let headers = Self::credential_headers(token)?;
         url.set_path("/.well-known/agent-card.json");
-        let http = Self::transport(headers, auth_mode)?;
+        let http = Self::transport(headers, auth_mode, operator_ca)?;
         Ok(Self {
             http,
             card_url: url,
@@ -279,13 +292,17 @@ impl ArboraClient {
         Ok(headers)
     }
 
-    fn transport(headers: header::HeaderMap, auth_mode: AuthMode) -> Result<Client, &'static str> {
-        // spec: TUIG-RUNTIME-R001.9
-        // Install the process TLS provider before the first client is built: the
-        // HTTP client reads this default when it builds each TLS config, so the
-        // ML-KEM-class hybrid group is offered first on remote negotiation.
-        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        let mut builder = Client::builder();
+    fn transport(
+        headers: header::HeaderMap,
+        auth_mode: AuthMode,
+        operator_ca: Option<&Path>,
+    ) -> Result<Client, &'static str> {
+        // spec: TUIG-RUNTIME-R001.9, TUIG-RUNTIME-R001.10
+        // The TLS configuration is built here and handed to the HTTP client, so
+        // the hybrid group is offered first and only the bundled roots and the
+        // operator CA are trusted; no process default and no platform verifier.
+        let tls = tls::client_config(operator_ca)?;
+        let mut builder = Client::builder().tls_backend_preconfigured(tls);
         if auth_mode == AuthMode::None {
             builder = builder
                 .no_proxy()

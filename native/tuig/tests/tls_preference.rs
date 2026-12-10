@@ -1,37 +1,28 @@
 //! Remote TLS negotiation prefers the post-quantum hybrid group and keeps
-//! certificate verification unchanged. The offline assertion checks the
-//! process provider the production transport installs; the handshake fixtures
-//! run rustls against rustls over an in-memory duplex, building the client
-//! config exactly as the HTTP client does: process provider first, then
-//! protocol versions, then roots.
+//! certificate verification unchanged. Every assertion reads the one client
+//! configuration the production transport hands to the HTTP client
+//! (`tuig_native::tls`), and the handshake fixtures run it against a rustls
+//! server over an in-memory duplex.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use rustls::crypto::SupportedKxGroup;
 use rustls::crypto::aws_lc_rs::cipher_suite::{
     TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
 };
 use rustls::crypto::aws_lc_rs::kx_group::{SECP256R1, X25519, X25519MLKEM768};
-use rustls::crypto::{CryptoProvider, SupportedKxGroup};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
-use rustls::{ClientConfig, NamedGroup, ProtocolVersion, RootCertStore, ServerConfig};
+use rustls::{ClientConfig, NamedGroup, ProtocolVersion, ServerConfig};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tuig_native::ArboraClient;
-
-const ENDPOINT: &str = "https://example.com";
-const TOKEN: &str = "fixture-token";
-
-/// Build a client through the production entry point; this also installs the
-/// process TLS provider the handshake fixtures below read.
-fn fixture_client() -> ArboraClient {
-    ArboraClient::new(ENDPOINT, Some(TOKEN)).expect("fixture client")
-}
+use tuig_native::{ArboraClient, AuthMode, tls};
 
 // spec: TUIG-RUNTIME-R001.9
 #[test]
 fn transport_prefers_the_hybrid_group_and_keeps_classical_fallback() {
-    let _client = fixture_client();
-    let provider = CryptoProvider::get_default().expect("transport installs the process provider");
+    let config = tls::client_config(None).expect("bundled-root client config");
+    let provider = config.crypto_provider();
     assert_eq!(
         provider.kx_groups.first().map(|group| group.name()),
         Some(NamedGroup::X25519MLKEM768)
@@ -53,17 +44,20 @@ fn transport_prefers_the_hybrid_group_and_keeps_classical_fallback() {
         !provider.signature_verification_algorithms.all.is_empty(),
         "certificate verification algorithms are missing"
     );
+    // The production transport builds with this configuration.
+    ArboraClient::new("https://example.com", Some("fixture-token")).expect("fixture client");
 }
 
 // spec: TUIG-RUNTIME-R001.9
 #[tokio::test]
 async fn hybrid_and_classical_servers_complete_and_an_untrusted_root_still_fails() {
-    let _client = fixture_client();
     let fixture = CertificateFixture::generate();
+    let trusted = tls::client_config_from_pem(Some(fixture.ca_pem.as_bytes()))
+        .expect("operator CA client config");
 
     let hybrid = negotiate(
         fixture.server_config(vec![X25519MLKEM768], true),
-        fixture.roots.clone(),
+        trusted.clone(),
     )
     .await
     .expect("hybrid-only server completes");
@@ -72,7 +66,7 @@ async fn hybrid_and_classical_servers_complete_and_an_untrusted_root_still_fails
 
     let classical = negotiate(
         fixture.server_config(vec![X25519, SECP256R1], false),
-        fixture.roots.clone(),
+        trusted,
     )
     .await
     .expect("classical-only server completes");
@@ -80,7 +74,7 @@ async fn hybrid_and_classical_servers_complete_and_an_untrusted_root_still_fails
 
     let untrusted = negotiate(
         fixture.server_config(vec![X25519MLKEM768], true),
-        RootCertStore::empty(),
+        tls::client_config(None).expect("bundled-root client config"),
     )
     .await;
     assert!(
@@ -91,7 +85,7 @@ async fn hybrid_and_classical_servers_complete_and_an_untrusted_root_still_fails
 
 /// A private CA and a leaf certificate for `localhost`, generated at runtime.
 struct CertificateFixture {
-    roots: RootCertStore,
+    ca_pem: String,
     server_chain: Vec<CertificateDer<'static>>,
     server_key_der: Vec<u8>,
 }
@@ -113,10 +107,8 @@ impl CertificateFixture {
             .signed_by(&leaf_key, &ca, &ca_key)
             .expect("leaf certificate");
 
-        let mut roots = RootCertStore::empty();
-        roots.add(ca.der().clone()).expect("test root");
         Self {
-            roots,
+            ca_pem: ca.pem(),
             server_chain: vec![leaf.der().clone()],
             server_key_der: leaf_key.serialize_der(),
         }
@@ -154,7 +146,7 @@ impl CertificateFixture {
 /// negotiated key exchange group and protocol version.
 async fn negotiate(
     server: ServerConfig,
-    roots: RootCertStore,
+    client_config: ClientConfig,
 ) -> std::io::Result<(NamedGroup, Option<ProtocolVersion>)> {
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
     let server = tokio::spawn(async move {
@@ -176,15 +168,6 @@ async fn negotiate(
         ))
     });
 
-    let client_config = ClientConfig::builder_with_provider(
-        CryptoProvider::get_default()
-            .cloned()
-            .expect("process provider"),
-    )
-    .with_safe_default_protocol_versions()
-    .expect("client protocol versions")
-    .with_root_certificates(roots)
-    .with_no_client_auth();
     let mut stream = tokio_rustls::TlsConnector::from(Arc::new(client_config))
         .connect(
             ServerName::try_from("localhost").expect("server name"),
@@ -201,4 +184,32 @@ async fn negotiate(
         .await
         .map_err(|_| std::io::Error::other("server handshake timed out"))?;
     server.map_err(std::io::Error::other)?
+}
+
+// spec: TUIG-RUNTIME-R001.10
+#[test]
+fn an_operator_ca_is_trusted_and_a_bad_one_refuses() {
+    // A readable operator CA builds; its trust is proven by the handshake
+    // vectors of TUIG-RUNTIME-R001.9.
+    let fixture = CertificateFixture::generate();
+    tls::client_config_from_pem(Some(fixture.ca_pem.as_bytes())).expect("operator CA");
+
+    assert_eq!(
+        tls::client_config_from_pem(Some(b"not a certificate")).err(),
+        Some("The operator CA file holds no certificate")
+    );
+    assert_eq!(
+        tls::client_config(Some(Path::new("/nonexistent/operator-ca.pem"))).err(),
+        Some("Cannot read the operator CA file")
+    );
+    assert_eq!(
+        ArboraClient::with_trust(
+            "https://example.com",
+            Some("fixture-token"),
+            AuthMode::Bearer,
+            Some(Path::new("/nonexistent/operator-ca.pem")),
+        )
+        .err(),
+        Some("Cannot read the operator CA file")
+    );
 }
