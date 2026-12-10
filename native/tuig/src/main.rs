@@ -613,6 +613,7 @@ Environment:
   AGENT_SUBMISSION_TIMEOUT_SECONDS Submission timeout, 1..900 (default: 300).
   AGENT_INCLUDE_COMMITTED_EVENT    Include committed event reads: true or false.
   AGENT_THEME                      Terminal theme (default: Tokyo Night).
+  AGENT_TLS_CA_FILE                PEM file of an operator CA, trusted beside the bundled roots.
   NO_COLOR                        Nonempty value disables theme colors.
 
 Remote access requires TLS. Anonymous loopback mode rejects bearer credentials.
@@ -701,9 +702,15 @@ fn remote_client(
 ) -> Result<ArboraClient, &'static str> {
     let timeout = submission_timeout(env::var("AGENT_SUBMISSION_TIMEOUT_SECONDS"))?;
     let include_event = committed_event_reads(env::var("AGENT_INCLUDE_COMMITTED_EVENT"))?;
-    Ok(ArboraClient::with_auth_mode(endpoint, token, auth_mode)?
-        .with_submission_timeout(timeout)?
-        .with_committed_event_reads(include_event))
+    let operator_ca = env::var_os("AGENT_TLS_CA_FILE").filter(|value| !value.is_empty());
+    Ok(ArboraClient::with_trust(
+        endpoint,
+        token,
+        auth_mode,
+        operator_ca.as_deref().map(std::path::Path::new),
+    )?
+    .with_submission_timeout(timeout)?
+    .with_committed_event_reads(include_event))
 }
 
 async fn launch(
