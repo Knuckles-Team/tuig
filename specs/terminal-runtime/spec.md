@@ -1,5 +1,7 @@
 # TUIG-RUNTIME — Terminal Arbora operation client
 
+Part: tui — Tuig
+
 **Owner:** Tuig
 
 **Delivery:** specified; implementation and acceptance require separate evidence.
