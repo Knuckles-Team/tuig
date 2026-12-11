@@ -34,6 +34,7 @@ mod public_details_view;
 mod session;
 mod spatial_graph;
 mod task_history_view;
+mod theme_tokens;
 #[cfg(test)]
 use presentation::presentation_style;
 use presentation::{ThemeSelection, Viewport};

@@ -307,10 +307,26 @@ jobs:
           python3 .pipeline-theme/scripts/sync_mkdocs_theme.py check --root "$GITHUB_WORKSPACE" --source-root .pipeline-theme --content-source docs
           uvx --python 3.14 --with mkdocs-material==9.7.6 --with mkdocs-awesome-pages-plugin==2.10.1 mkdocs build --strict -d "$RUNNER_TEMP/site"
 
+  # The design-token drift check (TUIG-RUNTIME-R008.5): the generated canopy
+  # palette module must match the vendored @arbora/design-tokens payload. The
+  # generator is stdlib-only, so the job needs no install step.
+  design-tokens:
+    name: design tokens
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The generated palette module matches the design-token package
+        run: python3 scripts/gen_theme_tokens.py --check
+
   ci-required:
     name: CI required
     if: always()
-    needs: [gates, main-gates, full, native-wheels, native-checks, live-sandbox, cargo-advisories, native-coverage, docs-strict]
+    needs: [gates, main-gates, full, native-wheels, native-checks, live-sandbox, cargo-advisories, native-coverage, docs-strict, design-tokens]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
