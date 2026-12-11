@@ -139,3 +139,9 @@ repos:
     language: system
     pass_filenames: false
     always_run: true
+  - id: design-tokens-drift
+    name: design tokens — generated palette module matches the package
+    entry: python3 scripts/gen_theme_tokens.py --check
+    language: system
+    pass_filenames: false
+    files: ^(native/tuig/src/theme_tokens\.rs|scripts/gen_theme_tokens\.py|vendor/design-tokens/|tests/test_design_tokens\.py)$
