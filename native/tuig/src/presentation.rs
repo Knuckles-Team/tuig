@@ -3,6 +3,8 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind};
 use ratatui::style::{Color, Style};
 
+use crate::theme_tokens::{CANOPY_BACKGROUND, CANOPY_BORDER, CANOPY_FOREGROUND};
+
 const THEMES: [&str; 5] = ["tokyo-night", "nord", "gruvbox", "textual-light", "canopy"];
 
 pub struct ThemeSelection {
@@ -25,7 +27,7 @@ impl ThemeSelection {
     pub fn border_style(&self) -> Style {
         let style = self.style();
         if !self.no_color && THEMES[self.index] == "canopy" {
-            style.fg(Color::from_u32(0xadc99f))
+            style.fg(Color::from_u32(CANOPY_BORDER))
         } else {
             style
         }
@@ -69,7 +71,7 @@ pub fn presentation_style(theme: &str, no_color: &str) -> Style {
         "nord" => (0xd8dee9, 0x2e3440),
         "gruvbox" => (0xfbf1c7, 0x282828),
         "textual-light" => (0x1f1f1f, 0xe0e0e0),
-        "canopy" => (0xf1f5eb, 0x121c17),
+        "canopy" => (CANOPY_FOREGROUND, CANOPY_BACKGROUND),
         _ => (0xa9b1d6, 0x1a1b26),
     };
     Style::new()

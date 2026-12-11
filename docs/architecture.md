@@ -78,3 +78,4 @@ The binary in `main.rs` declares these private modules.
 | `session` | Interactive session state and event loop |
 | `spatial_graph` | Read-only spatial execution graph |
 | `task_history_view` | Paged task history pane |
+| `theme_tokens` | Generated canopy palette constants from the design token package |

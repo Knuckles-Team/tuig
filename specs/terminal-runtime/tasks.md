@@ -182,3 +182,4 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
 - [ ] T175 [US1] TUIG-RUNTIME-R018 The /world command family.
 - [ ] T176 [US1] TUIG-RUNTIME-R019 The text-first world view.
 - [ ] T177 [US1] TUIG-RUNTIME-R020 Session routing through the existing client.
+- [x] T179 [US5] TUIG-RUNTIME-R008.5 Source the Canopy palette from the design-token package.
