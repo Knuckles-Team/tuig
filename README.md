@@ -8,6 +8,9 @@ In this page: [Native terminal preview](#native-terminal-preview),
 [Installation](#installation), [Connect](#connect),
 [Current boundary](#current-boundary) and [License](#license).
 
+**Narrated overview:** [watch the video (about a minute)](https://github.com/Knuckles-Team/tuig/releases/download/video-0.1.0/final.mp4) ·
+[poster frame](https://github.com/Knuckles-Team/tuig/releases/download/video-0.1.0/poster.png)
+
 ## Native terminal preview
 
 ![Native tuig answer with folded public details and synthetic data](docs/assets/native/answer.svg)
