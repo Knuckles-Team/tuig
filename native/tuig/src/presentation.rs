@@ -207,6 +207,91 @@ mod tests {
         }
     }
 
+    // spec: TUIG-RUNTIME-R008.6
+    #[test]
+    fn every_view_renders_at_phone_tablet_and_widescreen_widths() {
+        use crate::draw_confirmation;
+        use crate::draw_task_viewport;
+        use crate::host_log_view::HostLogView;
+        use crate::inspector_view::InspectorView;
+        use crate::public_details_view::PublicDetailsView;
+        use std::time::Instant;
+
+        let mut inspector = InspectorView::default();
+        let mut logs = HostLogView::default();
+        let mut viewport = Viewport::default();
+        let mut details = PublicDetailsView::default();
+        let mut terminal = Terminal::new(TestBackend::new(360, 24)).unwrap();
+        let themes = ThemeSelection::new("canopy", "");
+        for (width, height) in [(360, 24), (1024, 40), (2560, 60)] {
+            terminal.backend_mut().resize(width, height);
+            terminal.autoresize().unwrap();
+            assert_eq!(
+                terminal.backend().buffer().area(),
+                ratatui::Rect::new(0, 0, width, height)
+            );
+            for view in 0..4 {
+                terminal
+                    .draw(|frame| match view {
+                        0 => draw_task_viewport(
+                            frame,
+                            "Task: working",
+                            themes.style(),
+                            themes.border_style(),
+                            &mut viewport,
+                            false,
+                            &mut details,
+                        ),
+                        1 => inspector.draw(
+                            frame,
+                            themes.style(),
+                            themes.border_style(),
+                            Instant::now(),
+                        ),
+                        2 => logs.draw(frame, themes.style(), themes.border_style()),
+                        _ => {
+                            draw_confirmation(
+                                frame,
+                                "Task: working",
+                                themes.style(),
+                                themes.border_style(),
+                            );
+                        }
+                    })
+                    .unwrap();
+                let buffer = terminal.backend().buffer();
+                // The bordered blocks span the whole area: the canopy border
+                // paints at both top corners, and the body paints canopy text
+                // on the canopy ground. No width loses a border or overflows.
+                for position in [(0, 0), (1, 0), (width - 1, 0)] {
+                    let cell = &buffer[position];
+                    assert_eq!(
+                        cell.fg,
+                        Some(Color::from_u32(CANOPY_BORDER)),
+                        "{width} view {view}"
+                    );
+                    assert_eq!(
+                        cell.bg,
+                        Some(Color::from_u32(CANOPY_BACKGROUND)),
+                        "{width} view {view}"
+                    );
+                    assert_ne!(cell.symbol(), " ", "{width} view {view}");
+                }
+                let cell = &buffer[(1, 1)];
+                assert_eq!(
+                    cell.fg,
+                    Some(Color::from_u32(CANOPY_FOREGROUND)),
+                    "{width} view {view}"
+                );
+                assert_eq!(
+                    cell.bg,
+                    Some(Color::from_u32(CANOPY_BACKGROUND)),
+                    "{width} view {view}"
+                );
+            }
+        }
+    }
+
     // spec: TUIG-RUNTIME-R008.3, TUIG-RUNTIME-R008.3.1, TUIG-RUNTIME-R008.3.2
     #[test]
     fn canopy_border_text_meets_contrast_without_changing_other_themes() {

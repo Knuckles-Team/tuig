@@ -184,4 +184,4 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
 - [ ] T177 [US1] TUIG-RUNTIME-R020 Session routing through the existing client.
 - [x] T179 [US5] TUIG-RUNTIME-R008.5 Source the Canopy palette from the design-token package.
 - [x] T180 [US5] TUIG-RUNTIME-R008.5.1 The canopy paint reads only generated constants.
-- [ ] T181 [US5] TUIG-RUNTIME-R008.6 The native UI responds to its width.
+- [x] T181 [US5] TUIG-RUNTIME-R008.6 The native UI responds to its width.
