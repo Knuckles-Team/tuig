@@ -1,0 +1,32 @@
+{
+  "topic": "Tuig repository onboarding video",
+  "voice": "af_heart",
+  "speed": 165,
+  "sentences": [
+    {
+      "beat": "hook",
+      "source": "README.md",
+      "text": "Tuig is the Rust and Ratatui terminal frontend for Arbora."
+    },
+    {
+      "beat": "what",
+      "source": "README.md",
+      "text": "There is one executable and one UI implementation."
+    },
+    {
+      "beat": "what",
+      "source": "README.md",
+      "text": "The former Python and Textual frontend is retired."
+    },
+    {
+      "beat": "start",
+      "source": "README.md",
+      "text": "Start with one install: pip install tuig."
+    },
+    {
+      "beat": "callback",
+      "source": "README.md",
+      "text": "One terminal. One UI. The whole platform."
+    }
+  ]
+}
