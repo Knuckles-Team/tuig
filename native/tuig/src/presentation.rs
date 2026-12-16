@@ -173,7 +173,7 @@ mod tests {
             ("nord", 0xd8dee9, 0x2e3440),
             ("gruvbox", 0xfbf1c7, 0x282828),
             ("textual-light", 0x1f1f1f, 0xe0e0e0),
-            ("canopy", 0xf1f5eb, 0x121c17),
+            ("canopy", CANOPY_FOREGROUND, CANOPY_BACKGROUND),
         ] {
             let style = presentation_style(theme, "");
             let fg = Color::from_u32(foreground);
@@ -218,7 +218,7 @@ mod tests {
                     assert_eq!(border, themes.style());
                     continue;
                 }
-                assert_eq!(border.fg, Some(Color::from_u32(0xadc99f)));
+                assert_eq!(border.fg, Some(Color::from_u32(CANOPY_BORDER)));
                 assert_eq!(border.bg, themes.style().bg);
                 let (a, b) = (luminance(border.fg.unwrap()), luminance(border.bg.unwrap()));
                 assert!((a.max(b) + 0.05) / (a.min(b) + 0.05) >= 4.5);
@@ -598,7 +598,7 @@ mod theme_switch_tests {
                         for position in [(0, 0), (1, 0)] {
                             let cell = &terminal.backend().buffer()[position];
                             let foreground = if theme == "canopy" && no_color.is_empty() {
-                                Color::from_u32(0xadc99f)
+                                Color::from_u32(CANOPY_BORDER)
                             } else {
                                 expected.fg.unwrap()
                             };

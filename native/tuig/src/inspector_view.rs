@@ -644,6 +644,7 @@ impl Drop for InspectorView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme_tokens::{CANOPY_BACKGROUND, CANOPY_BORDER, CANOPY_FOREGROUND};
     use ratatui::{Terminal, backend::TestBackend};
     use serde_json::json;
     use std::time::Duration;
@@ -1038,12 +1039,12 @@ last 界"
                 }
             };
             for position in [(0, 0), (1, 0)] {
-                assert_eq!(buffer[position].fg, color(0xadc99f));
-                assert_eq!(buffer[position].bg, color(0x121c17));
+                assert_eq!(buffer[position].fg, color(CANOPY_BORDER));
+                assert_eq!(buffer[position].bg, color(CANOPY_BACKGROUND));
                 assert_ne!(buffer[position].symbol(), " ");
             }
-            assert_eq!(buffer[(1, 1)].fg, color(0xf1f5eb));
-            assert_eq!(buffer[(1, 1)].bg, color(0x121c17));
+            assert_eq!(buffer[(1, 1)].fg, color(CANOPY_FOREGROUND));
+            assert_eq!(buffer[(1, 1)].bg, color(CANOPY_BACKGROUND));
             assert_eq!(buffer[(1, 1)].symbol(), "R");
             if !no_color.is_empty() {
                 assert!(buffer.content().iter().all(|cell| {

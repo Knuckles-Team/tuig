@@ -7,6 +7,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 import tarfile
 from pathlib import Path
 
@@ -16,6 +17,7 @@ ROOT = Path(__file__).parents[1]
 GENERATOR_PATH = ROOT / "scripts" / "gen_theme_tokens.py"
 LOCK_PATH = ROOT / "scripts" / "arbora-design-tokens.lock.json"
 MODULE_PATH = ROOT / "native" / "tuig" / "src" / "theme_tokens.rs"
+SRC_DIR = ROOT / "native" / "tuig" / "src"
 
 # The fixture terminal payload: synthetic dark values, so the fetch and
 # integrity tests run without a network call.
@@ -91,6 +93,39 @@ def test_canopy_constants_are_the_package_dark_values() -> None:
     assert payload["foreground"]["dark"] == "#f1f5eb"
     assert payload["background"]["dark"] == "#121c17"
     assert payload["chart-1"]["dark"] == "#adc99f"
+
+
+@pytest.mark.spec("TUIG-RUNTIME-R008.5.1")
+def test_no_panel_file_carries_a_raw_canopy_value() -> None:
+    """Every canopy colour in the native tree is a generated constant.
+
+    The scan reads the constants' values from the generated module itself
+    and fails naming each file and line carrying one of the package's
+    dark-theme values as a raw literal, hex or decimal RGB. The other
+    baseline palettes are not package values and stay out of the scan.
+    """
+    generated = MODULE_PATH.read_text(encoding="utf-8")
+    values = re.findall(r"pub const \w+: u32 = 0x([0-9a-f]{6});", generated)
+    assert values, "the generated module carries no constants to scan for"
+    offenders: list[str] = []
+    for path in sorted(SRC_DIR.glob("*.rs")):
+        if path == MODULE_PATH:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for value in values:
+            for match in re.finditer(rf"0x{value}", text, re.IGNORECASE):
+                line = text.count("\n", 0, match.start()) + 1
+                offenders.append(f"{path.relative_to(ROOT)}:{line}: 0x{value}")
+            red = int(value[0:2], 16)
+            green = int(value[2:4], 16)
+            blue = int(value[4:6], 16)
+            pattern = rf"rgb\(\s*{red},\s*{green},\s*{blue}\s*\)"
+            for match in re.finditer(pattern, text, re.IGNORECASE):
+                line = text.count("\n", 0, match.start()) + 1
+                offenders.append(
+                    f"{path.relative_to(ROOT)}:{line}: rgb({red}, {green}, {blue})"
+                )
+    assert not offenders, "raw canopy colour literals:\n" + "\n".join(offenders)
 
 
 @pytest.mark.spec("TUIG-RUNTIME-R008.5")
