@@ -227,8 +227,8 @@ mod tests {
             terminal.backend_mut().resize(width, height);
             terminal.autoresize().unwrap();
             assert_eq!(
-                terminal.backend().buffer().area(),
-                ratatui::Rect::new(0, 0, width, height)
+                *terminal.backend().buffer().area(),
+                ratatui::layout::Rect::new(0, 0, width, height)
             );
             for view in 0..4 {
                 terminal
@@ -267,12 +267,12 @@ mod tests {
                     let cell = &buffer[position];
                     assert_eq!(
                         cell.fg,
-                        Some(Color::from_u32(CANOPY_BORDER)),
+                        Color::from_u32(CANOPY_BORDER),
                         "{width} view {view}"
                     );
                     assert_eq!(
                         cell.bg,
-                        Some(Color::from_u32(CANOPY_BACKGROUND)),
+                        Color::from_u32(CANOPY_BACKGROUND),
                         "{width} view {view}"
                     );
                     assert_ne!(cell.symbol(), " ", "{width} view {view}");
@@ -280,12 +280,12 @@ mod tests {
                 let cell = &buffer[(1, 1)];
                 assert_eq!(
                     cell.fg,
-                    Some(Color::from_u32(CANOPY_FOREGROUND)),
+                    Color::from_u32(CANOPY_FOREGROUND),
                     "{width} view {view}"
                 );
                 assert_eq!(
                     cell.bg,
-                    Some(Color::from_u32(CANOPY_BACKGROUND)),
+                    Color::from_u32(CANOPY_BACKGROUND),
                     "{width} view {view}"
                 );
             }
