@@ -221,9 +221,9 @@ mod tests {
         let mut logs = HostLogView::default();
         let mut viewport = Viewport::default();
         let mut details = PublicDetailsView::default();
-        let mut terminal = Terminal::new(TestBackend::new(360, 24)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(40, 24)).unwrap();
         let themes = ThemeSelection::new("canopy", "");
-        for (width, height) in [(360, 24), (1024, 40), (2560, 60)] {
+        for (width, height) in [(40, 24), (100, 40), (320, 60)] {
             terminal.backend_mut().resize(width, height);
             terminal.autoresize().unwrap();
             assert_eq!(
