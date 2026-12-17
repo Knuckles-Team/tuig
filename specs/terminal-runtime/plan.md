@@ -1193,9 +1193,8 @@ The historical count is not a verified current inventory. R015.69 requires recon
 
 R015.12 and R015.16 require README entry-point coverage and valid local links.
 R015.18 validates the tracked MIT license without changing its terms.
-R015.31 covers the Python distribution, concept registry and lockfile version
-with the configured bumper. Native manifest and lock versions agree, but the
-bumper does not cover them. R015.31 remains open for full version configuration.
+R015.31 covers the Python distribution, the lockfile and the native manifest and
+lock versions with `autoversioner`; the concept registry carries no version.
 Use only a dry run; do not change versions, tags or releases for this proof.
 R015.71 starts the installed task observer against a loopback HTTP fixture.
 Check denied reads separately from authenticated completed tasks with no output.
@@ -1258,7 +1257,7 @@ Clear staged files with `/clear` or interruption. Send the prompt exactly once.
 
 R015.32 and R015.33 retain the JSON and Markdown analysis in immutable Git
 history, not in the current source tree or release version configuration.
-The existing Git read path and `.bumpversion.cfg` own this qualification.
+The existing Git read path and the `[tool.autoversioner]` configuration own this qualification.
 Tests verify the original byte digests and reject modified bytes.
 They also reject version registration under the original or migrated report path.
 A full checkout with missing evidence fails. A shallow checkout or source

@@ -26,7 +26,6 @@
 "uv.lock" = "Locked Python dependency graph."
 
 [dotfiles]
-".bumpversion.cfg" = "Version mirror configuration."
 ".codespellignore" = "Spelling dictionary entries."
 ".dockerignore" = "Container build context exclusions."
 ".env.example" = "Credential-free local environment configuration example."

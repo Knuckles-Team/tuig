@@ -33,6 +33,10 @@ test = [
     "pytest-timeout>=2.4.0",
 ]
 
+[[tool.autoversioner.manifest]]
+path = "native/tuig/Cargo.toml"
+reason = "The native terminal binary is built from this crate and its Cargo.lock; both carry the package version."
+
 [tool.maturin]
 manifest-path = "native/tuig/Cargo.toml"
 bindings = "bin"

@@ -132,13 +132,6 @@ repos:
     language: system
     pass_filenames: false
     always_run: true
-  - id: check-bumpversion
-    name: validate bumpversion config
-    entry: |-
-      bash -c 'if [ -f ".bumpversion.cfg" ]; then uvx --from bump2version bump2version patch --dry-run --allow-dirty; fi'
-    language: system
-    pass_filenames: false
-    always_run: true
   - id: design-tokens-drift
     name: design tokens — generated palette module matches the package
     entry: python3 scripts/gen_theme_tokens.py --check

@@ -1,9 +1,9 @@
 """Preserve archived analysis in Git, outside release version mirrors."""
 
-import configparser
 import hashlib
 import os
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -54,15 +54,14 @@ def _assert_preserved(content: bytes, digest: str) -> None:
     assert hashlib.sha256(content).hexdigest() == digest
 
 
-def _assert_not_a_version_mirror(configuration: str, filename: str) -> None:
-    config = configparser.ConfigParser(interpolation=None)
-    config.read_string(configuration)
-    targets = [
-        section.removeprefix("bumpversion:file:")
-        for section in config.sections()
-        if section.startswith("bumpversion:file:")
-    ]
-    assert all(Path(target).name != filename for target in targets)
+def _declared_places() -> list[str]:
+    """Every file the ``autoversioner`` configuration in pyproject.toml declares as a version place."""
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["autoversioner"]
+    return [item["path"] for key in ("manifest", "extra") for item in config.get(key, [])]
+
+
+def _assert_not_a_version_mirror(places: list[str], filename: str) -> None:
+    assert all(Path(place).name != filename for place in places)
 
 
 @pytest.mark.parametrize("filename,digest", REPORTS)
@@ -79,7 +78,7 @@ def test_historical_report_rejects_changed_bytes(filename: str, digest: str) -> 
 
 @pytest.mark.parametrize("filename,digest", REPORTS)
 def test_historical_report_is_not_a_current_version_mirror(filename: str, digest: str) -> None:
-    _assert_not_a_version_mirror((ROOT / ".bumpversion.cfg").read_text(), filename)
+    _assert_not_a_version_mirror(_declared_places(), filename)
     for directory in (".specify/reports", ARCHIVE):
         assert not (ROOT / directory / filename).exists()
 
@@ -87,10 +86,9 @@ def test_historical_report_is_not_a_current_version_mirror(filename: str, digest
 @pytest.mark.parametrize("filename,digest", REPORTS)
 @pytest.mark.parametrize("directory", [".specify/reports", ARCHIVE])
 def test_historical_report_rejects_release_rewriting(filename: str, digest: str, directory: str) -> None:
-    config = (ROOT / ".bumpversion.cfg").read_text()
-    config += f"\n[bumpversion:file:{directory}/{filename}]\n"
+    places = [*_declared_places(), f"{directory}/{filename}"]
     with pytest.raises(AssertionError):
-        _assert_not_a_version_mirror(config, filename)
+        _assert_not_a_version_mirror(places, filename)
 
 
 @pytest.mark.spec("TUIG-RUNTIME-R015.32", "TUIG-RUNTIME-R015.33")

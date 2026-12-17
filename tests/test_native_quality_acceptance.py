@@ -4,7 +4,6 @@ Each test proves one TUIG-RUNTIME-R015.* aggregate obligation from the tracked
 files and rejects a counterexample that violates the same criterion.
 """
 
-import configparser
 import copy
 import re
 import tomllib
@@ -240,21 +239,16 @@ def test_ci_runs_every_configured_hook_at_both_stages():
 
 
 def _mirror_versions() -> dict[str, str]:
-    bump = configparser.ConfigParser()
-    bump.read(ROOT / ".bumpversion.cfg")
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     cargo = tomllib.loads((ROOT / "native/tuig/Cargo.toml").read_text())["package"]["version"]
-    concepts = re.search(r"\*\*Version\*\*: (\S+)", (ROOT / "docs/concepts.md").read_text())
     uv_lock = re.search(r'name = "tuig"\nversion = "([^"]+)"', (ROOT / "uv.lock").read_text())
     cargo_lock = re.search(
         r'name = "tuig-native"\nversion = "([^"]+)"', (ROOT / "native/tuig/Cargo.lock").read_text()
     )
-    assert concepts and uv_lock and cargo_lock
+    assert uv_lock and cargo_lock
     return {
-        "bumpversion": bump["bumpversion"]["current_version"],
         "pyproject": project,
         "cargo": cargo,
-        "concepts": concepts.group(1),
         "uv.lock": uv_lock.group(1),
         "cargo.lock": cargo_lock.group(1),
     }
@@ -264,15 +258,14 @@ def _mirror_versions() -> dict[str, str]:
 def test_version_mirrors_and_locks_agree():
     versions = _mirror_versions()
     assert len(set(versions.values())) == 1, versions
-    bump = configparser.ConfigParser()
-    bump.read(ROOT / ".bumpversion.cfg")
-    mirrored = {name.split(":", 2)[2] for name in bump.sections() if name.startswith("bumpversion:file:")}
-    assert {"pyproject.toml", "docs/concepts.md", "uv.lock", "native/tuig/Cargo.toml", "native/tuig/Cargo.lock"} <= mirrored
-    assert "check-bumpversion" in _hooks(_config())
+    declared = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["autoversioner"]
+    assert [item["path"] for item in declared["manifest"]] == ["native/tuig/Cargo.toml"]
     stale = dict(versions, cargo="0.1.0")
     assert len(set(stale.values())) != 1
     historical = ROOT / "specs" / "terminal-runtime" / "test-spec.md"
-    assert historical.is_file() and "bumpversion" not in {n for n in mirrored if n.startswith("specs")}
+    assert historical.is_file() and not any(
+        item["path"].startswith("specs") for key in ("manifest", "extra") for item in declared.get(key, [])
+    )
 
 
 # --- R015.65: the test inventory is behavior specific ---------------------

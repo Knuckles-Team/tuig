@@ -207,18 +207,18 @@ Full protocol (ledger, merge=union, reconcile, MCP/REST): <https://knuckles-team
 ## Version & lockfile drift edict (keep the version mirrors AND the lock in sync)
 
 The two most common release-breakers in this fleet are **version drift** (the version in
-`pyproject.toml`/`.bumpversion.cfg` advancing while `README.md`, `docker/Dockerfile`, and the
+`pyproject.toml` advancing while `README.md`, `docker/Dockerfile`, and the
 module `__version__`s lag) and a **stale `uv.lock`** (shipping known-vulnerable transitive deps).
-A version mismatch makes the next `bump-my-version` throw `VersionNotFoundException`; a stale lock
+A version mismatch makes the next `autoversioner bump` refuse with `drift`; a stale lock
 is what Dependabot flags. Rules:
 
 1. **Never hand-edit a version string.** Change the version ONLY via
-   `bump-my-version bump {patch|minor|major}` (a.k.a. `bump2version`), which rewrites every file
-   registered in `.bumpversion.cfg` in one atomic, tagged commit. If you edited the version in
-   `pyproject.toml` by hand, you created drift — revert and use the bumper.
-2. **Every version-bearing file must be registered in `.bumpversion.cfg`** — at minimum
-   `pyproject.toml` AND `README.md`, plus `docker/Dockerfile` and any module `__version__`. Never
-   add a file that embeds the version without a `[bumpversion:file:...]` entry for it.
+   `autoversioner bump {patch|minor|major}`, which rewrites every place that carries it, all or
+   nothing. If you edited the version in `pyproject.toml` by hand, you created drift: revert and use
+   the tool. `autoversioner check` fails when any place disagrees.
+2. **A second place that must carry the version is declared once, with a reason**, under
+   `[tool.autoversioner]` in `pyproject.toml`. The tool finds the lock, package manifests and
+   Dockerfile pin of this package by itself; delete a duplicate before declaring it.
 3. **Re-lock on every dependency change.** After editing `pyproject.toml` deps/extras, run
    `uv lock` and commit `uv.lock` in the SAME change. The `uv-lock` pre-commit hook runs with
    `--locked` and fails on drift — never bypass it. The committed `uv.lock` is the
