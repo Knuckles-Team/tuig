@@ -82,20 +82,16 @@ def test_native_line_and_branch_coverage_are_measured_separately(tmp_path):
 
 
 @pytest.mark.spec("TUIG-RUNTIME-R015.59")
-def test_documentation_builds_strictly_with_the_shared_theme():
+def test_documentation_builds_strictly():
     jobs = _jobs()
     job = jobs["docs-strict"]
     assert "docs-strict" in _required(jobs)
-    run = _run_text(job)
-    assert "mkdocs build --strict" in run
-    assert "sync_mkdocs_theme.py check" in run
-    assert any(
-        step.get("with", {}).get("repository") == "Knuckles-Team/pipelines"
-        and step["with"].get("path") == ".pipeline-theme"
-        for step in job["steps"]
-    )
+    assert "mkdocs build --strict" in _run_text(job)
     mkdocs = (ROOT / "mkdocs.yml").read_text()
-    assert mkdocs.startswith("INHERIT: .pipeline-theme/templates/mkdocs-theme/base.mkdocs.yml")
+    assert "\ntheme:\n  name: material\n" in mkdocs
+    # The documentation build stands alone: nothing it reads is checked out from elsewhere.
+    assert "INHERIT:" not in mkdocs and ".pipeline-theme" not in mkdocs
+    assert not any("repository" in step.get("with", {}) for step in job["steps"])
     status = (ROOT / "docs" / "status.md").read_text()
     assert "](../specs/" not in status, "docs must not link outside docs_dir"
 
