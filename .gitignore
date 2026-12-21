@@ -1,8 +1,7 @@
 # Project specific
 tmp/
 
-# CI-materialized shared Pages theme checkout (see pages_pipeline.yml); never tracked.
-.pipeline-theme/
+# CI checkout of the shared pipelines sources; never tracked.
 .pipeline-contract/
 
 # Byte-compiled / optimized / DLL files

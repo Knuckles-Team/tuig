@@ -288,23 +288,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Checkout the shared documentation theme
-        uses: actions/checkout@v4
-        with:
-          repository: Knuckles-Team/pipelines
-          ref: main
-          path: .pipeline-theme
-          persist-credentials: false
-          sparse-checkout: |
-            templates/mkdocs-theme
-            scripts/sync_mkdocs_theme.py
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
           python-version: '3.14'
-      - name: Verify the theme and build the documentation strictly
+      - name: Build the documentation strictly
         run: |
           set -euo pipefail
-          python3 .pipeline-theme/scripts/sync_mkdocs_theme.py check --root "$GITHUB_WORKSPACE" --source-root .pipeline-theme --content-source docs
           uvx --python 3.14 --with mkdocs-material==9.7.6 --with mkdocs-awesome-pages-plugin==2.10.1 mkdocs build --strict -d "$RUNNER_TEMP/site"
 
   # The design-token drift check (TUIG-RUNTIME-R008.5): the generated canopy
