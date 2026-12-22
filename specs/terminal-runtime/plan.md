@@ -1836,6 +1836,7 @@ Operator input reaches `main.rs`, then `cli.rs` or the interactive view, then `l
 
 ## Cross-repo seams
 
+- Approver notices: a row of arbora that lands next, a row of arbora that lands next, a row of arbora that lands next, a row of arbora that lands next and `ARBORA-OPS-R918.12` provide the texts and operations for `TUIG-RUNTIME-R022` and `TUIG-RUNTIME-R023` and `TUIG-RUNTIME-R024`. Contract: [contracts/approver-notices.md](contracts/approver-notices.md).
 - `ARBORA-ACP-R001.4` contract `CodingSessionAdmission`: owned in the Arbora repository.
 - Contract `ClientCapabilityToolset` for `TUIG-RUNTIME-R011`: owned in the Meristem repository; its public row is not yet defined.
 - `MEDULLA-ORCH-VOCAB-R009` `HarnessConfig`: owned in the Medulla repository.

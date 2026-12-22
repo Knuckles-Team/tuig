@@ -185,3 +185,33 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
 - [x] T179 [US5] TUIG-RUNTIME-R008.5 Source the Canopy palette from the design-token package.
 - [x] T180 [US5] TUIG-RUNTIME-R008.5.1 The canopy paint reads only generated constants.
 - [x] T181 [US5] TUIG-RUNTIME-R008.6 The native UI responds to its width.
+- [ ] T182 [US1] TUIG-RUNTIME-R022 The approvals list says when nobody can approve a request, and how to fix it.
+  - Files: new: `native/tuig/src/approvals_view.rs`, `native/tuig/src/session.rs`.
+  - Wire: reads `approver_gap: {needed, possible, groups, notice}` of `approvals.list`, and asks with `without_approver` when the caller holds `identity:read`. Wire change: no.
+  - Machine: n/a: the row holds no state.
+  - Storage: n/a: nothing is stored.
+  - Semantics: the notice is plain text and is never read as markup; a request with a gap is sorted before the others.
+  - Limits: the notice has at most 500 characters; a longer one is cut and marked as cut.
+  - Security: the client decides nothing: the producer filters the list and removes the params.
+  - Out of scope: adding a person to a group (the user management page) and the approval itself.
+  - Accept: `cargo test --manifest-path native/tuig/Cargo.toml approvals_view`.
+- [ ] T183 [US1] TUIG-RUNTIME-R023 The only person of a new system is asked once whether they approve every kind themselves.
+  - Files: new: `native/tuig/src/owner_approvers.rs`, `native/tuig/src/session.rs`.
+  - Wire: `identity.owner_approvers.get`, `approvals.reauth` and `identity.owner_approvers.choose` with `{choice, list_digest}`. Wire change: no.
+  - Refusal triggers: the four codes come from the producer and are shown with its message; the client adds no code.
+  - Machine: the state is the producer's; the client holds only whether the question is open.
+  - Storage: n/a: nothing is stored, also not that the question was closed.
+  - Semantics: one answer in flight at a time; the digest sent is the one of the list on the screen.
+  - Limits: the question shows up to 64 groups and scrolls.
+  - Security: the second factor is checked by the producer; the client never claims it; a session of an agent never gets the question.
+  - Out of scope: the membership of more people and the text of the question (ARBORA-IDENTITY-R034).
+  - Accept: `cargo test --manifest-path native/tuig/Cargo.toml owner_approvers`.
+- [ ] T184 [US1] TUIG-RUNTIME-R024 Sign-in shows what waits after an upgrade or a recovery.
+  - Files: new: `native/tuig/src/sign_in_notices.rs`, `native/tuig/src/session.rs`.
+  - Wire: reads `governed.kinds.pending` and the session field `security_notice`. Wire change: no.
+  - Machine: n/a: the client holds only whether the second notice is closed for this session.
+  - Storage: n/a: nothing is stored.
+  - Limits: each sentence has at most 500 characters; a longer one is cut and marked as cut.
+  - Security: plain text, never read as markup; the client decides nothing.
+  - Out of scope: the texts and the request (arbora).
+  - Accept: `cargo test --manifest-path native/tuig/Cargo.toml sign_in_notices`.
