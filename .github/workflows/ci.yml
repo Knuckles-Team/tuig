@@ -50,6 +50,8 @@ jobs:
   gates:
     if: github.event_name == 'pull_request'
     uses: Knuckles-Team/pipelines/.github/workflows/gates_pipeline.yml@main
+    secrets:
+      PROHIBITED_IDENTITY_CATALOG: ${{ secrets.PROHIBITED_IDENTITY_CATALOG }}
     with:
       config: .pre-commit-config.yaml
       python-version: '3.14'
@@ -72,6 +74,8 @@ jobs:
     # Full-tree gates on main and nightly.
     if: github.event_name != 'pull_request'
     uses: Knuckles-Team/pipelines/.github/workflows/gates_pipeline.yml@main
+    secrets:
+      PROHIBITED_IDENTITY_CATALOG: ${{ secrets.PROHIBITED_IDENTITY_CATALOG }}
     with:
       config: .pre-commit-config.yaml
       python-version: '3.14'
@@ -94,6 +98,8 @@ jobs:
   full:
     if: github.event_name != 'pull_request'
     uses: Knuckles-Team/pipelines/.github/workflows/main_pipeline.yml@main
+    secrets:
+      PROHIBITED_IDENTITY_CATALOG: ${{ secrets.PROHIBITED_IDENTITY_CATALOG }}
     with:
       # tuig ships a native binary and no Python module; the 3.12 floor is
       # exercised by the Python-only contract tests, not an import.
