@@ -215,3 +215,8 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Security: plain text, never read as markup; the client decides nothing.
   - Out of scope: the texts and the request (arbora).
   - Accept: `cargo test --manifest-path native/tuig/Cargo.toml sign_in_notices`.
+- [ ] T185 [US1] TUIG-RUNTIME-R012.2.3 Show and choose the setting.
+  - Files: `native/tuig/src/model_choice.rs`, `native/tuig/tests/model_choice.rs`.
+  - Outcome: The test must show a model of each form, one with unknown controls, a refused value and an answer with two attempts.
+  - Refusal triggers: REASONING_VALUE_UNKNOWN, REASONING_VALUE_FORBIDDEN.
+  - Accept: `pytest native/tuig/tests/model_choice.rs::the_picker_offers_the_values_of_the_model -q`.

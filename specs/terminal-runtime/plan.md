@@ -1841,3 +1841,4 @@ Operator input reaches `main.rs`, then `cli.rs` or the interactive view, then `l
 - Contract `ClientCapabilityToolset` for `TUIG-RUNTIME-R011`: owned in the Meristem repository; its public row is not yet defined.
 - `MEDULLA-ORCH-VOCAB-R009` `HarnessConfig`: owned in the Medulla repository.
 - `ARBORA-HARNESS-PLUGINS-R004.2` contract `WorkstreamPeer`: owned in the Arbora repository. Contract: `contracts/workstream-peer.md`.
+- Seam: choice of the reasoning setting: `ARBORA-OPS-R878.1`, `ARBORA-OPS-R930.1`, `ARBORA-OPS-R930.3`. Contract: [reasoning-choice.md](contracts/reasoning-choice.md).
