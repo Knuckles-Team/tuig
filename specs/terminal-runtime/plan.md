@@ -29,7 +29,7 @@ Tuig is the native Rust terminal frontend for Arbora. This plan extends the exis
 
 - `native/tuig/src/main.rs`, `cli.rs`, `lib.rs`, `headless.rs`, `presentation.rs` (existing)
 - `native/tuig/src/run_inspector_client.rs`, `run_inspector.rs`, `inspector_view.rs` (existing)
-- `native/tuig/src/local_runtime.rs`, `local_session.rs` (existing)
+- `native/tuig/src/local_runtime.rs`, `local_work.rs`, `local_terminal.rs` (existing)
 - `native/tuig/tests` (existing)
 - `specs/terminal-runtime/` (existing)
 
@@ -56,7 +56,7 @@ The current implementation baseline is `4f53111e53f6179312995883f4f62c8bb584d502
 `cli.rs` parses headless selection, `lib.rs::ArboraClient` owns the shared public
 HTTP/A2A boundary, and `headless.rs` observes normalized task snapshots. Interactive
 presentation lives in `main.rs`, `presentation.rs` and the native view modules.
-Local ACP launch is handled separately by `local_runtime.rs` and `local_session.rs`.
+Local ACP launch is handled separately by `local_runtime.rs` and `local_work.rs`.
 Extend these existing native paths. Do not recreate a Python frontend, second
 command executable, local Arbora gateway or competing transport authority.
 
@@ -511,7 +511,7 @@ Data flow, in order:
 Existing code:
 - `native/tuig/src/lib.rs:103`: `ArboraClient` carries agent tasks over HTTP; it has no `fs/` or `terminal/` method.
 - `native/tuig/src/coding_approval.rs:10` and `:82`: `Capability` and `Choice` for the approval modal.
-- `native/tuig/src/local_session.rs` and `native/tuig/src/acp.rs`: the local text session transport.
+- `native/tuig/src/local_work.rs` and `native/tuig/src/acp.rs`: the local work screen and the one-shot transport.
 
 Reachable today: no production caller outside tests. `native/tuig/src/coding_approval.rs` is exported from `lib.rs:2` and exercised only by `native/tuig/tests/coding_approval.rs`; `main.rs` and `acp.rs` do not call it. The wiring row of R011 must attach it to the session loop.
 
