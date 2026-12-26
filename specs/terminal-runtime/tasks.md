@@ -288,3 +288,13 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Files: `native/tuig/src/work/talk.rs`, `native/tuig/tests/work_screen.rs`.
   - Outcome: The message starts the next turn.
   - Accept: `cargo test --test work_screen`.
+- [ ] T202 [US1] TUIG-RUNTIME-R026 The person sees the bypass, opens its page and ends it here.
+  - Files: new: `native/tuig/src/work/bypass.rs`, new: `native/tuig/tests/bypass.rs`.
+  - Outcome: The test must show the mode on, its end, the button that ends it and a host that does not allow it.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/bypass.rs::the_mode_is_shown_accepted_once_and_ended`.
+- [ ] T203 [US1] TUIG-RUNTIME-R027 Calls that belong together are shown as one group.
+  - Files: `native/tuig/src/door/updates.rs`, `native/tuig/tests/work_screen.rs`.
+  - Outcome: The test must show a program with six calls in six states, and one that waits.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/work_screen.rs::a_program_and_its_calls_are_one_group`.
