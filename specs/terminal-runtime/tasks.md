@@ -298,3 +298,4 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: The test must show a program with six calls in six states, and one that waits.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/work_screen.rs::a_program_and_its_calls_are_one_group`.
+- [x] T282 [US1] TUIG-RUNTIME-R028 Ship the repository development skill under `skills/tuig-development`.
