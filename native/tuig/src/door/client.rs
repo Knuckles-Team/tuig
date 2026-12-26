@@ -8,6 +8,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
+use tokio::time::{Duration, timeout};
+
+/// How long the other side has to confirm the end of its turns and conversations.
+const LEAVING: Duration = Duration::from_secs(2);
+
+type Frames = mpsc::Receiver<Result<Incoming, &'static str>>;
 
 /// What the screen asks the connection to do. `tab` is the screen's own number.
 #[derive(Debug)]
@@ -71,7 +77,7 @@ pub enum News {
         tab: u64,
         ending: Ending,
     },
-    Lost(String),
+    Lost(&'static str),
 }
 
 enum Waiting {
@@ -138,11 +144,17 @@ pub async fn run<R, W>(
         }
     }
     .await;
-    door.writer.close().await;
+    let telling = async {
+        if let Err(why) = outcome {
+            let _ = news.send(News::Lost(why)).await;
+        }
+    };
+    let leaving = async {
+        let _ = timeout(LEAVING, door.leave(&mut incoming)).await;
+        door.writer.close().await;
+    };
+    tokio::join!(telling, leaving);
     reading.abort();
-    if let Err(why) = outcome {
-        let _ = news.send(News::Lost(why.to_owned())).await;
-    }
 }
 
 async fn read_all<R: AsyncRead + Unpin>(
@@ -167,6 +179,35 @@ impl<W: AsyncWrite + Unpin> Door<W> {
         self.next_id += 1;
         self.waiting.insert(self.next_id, waiting);
         self.writer.request(self.next_id, method, params).await
+    }
+
+    /// Stop what runs, close every conversation, and wait until both are confirmed.
+    async fn leave(&mut self, incoming: &mut Frames) -> Result<(), &'static str> {
+        self.waiting
+            .retain(|_, waiting| matches!(waiting, Waiting::Turn { .. }));
+        for (session, talk) in std::mem::take(&mut self.talks) {
+            let of = json!({"sessionId": session});
+            if talk.running {
+                self.writer.note("session/cancel", of.clone()).await?;
+            }
+            // The commands of the conversation end with it.
+            drop(talk);
+            self.request(Waiting::Close, "session/close", of).await?;
+        }
+        while !self.waiting.is_empty() {
+            match incoming.recv().await {
+                Some(Ok(Incoming::Reply { id, .. })) => {
+                    self.waiting.remove(&id);
+                }
+                Some(Ok(Incoming::Request { id, .. })) => {
+                    let refused = Err(crate::folder::place::Refused::Denied);
+                    self.writer.reply(&answered(&id, refused)).await?;
+                }
+                Some(Ok(Incoming::Note { .. })) => {}
+                _ => return Ok(()),
+            }
+        }
+        Ok(())
     }
 
     async fn start(&mut self) -> Result<(), &'static str> {
@@ -301,7 +342,8 @@ impl<W: AsyncWrite + Unpin> Door<W> {
         match message {
             Incoming::Reply { id, result } => match self.waiting.remove(&id) {
                 Some(waiting) => self.settle(waiting, result).await,
-                None => Ok(()),
+                // Nobody can say which turn it ends, so nothing goes on from here.
+                None => Err("Arbora answered a request that was not made"),
             },
             Incoming::Request { id, method, params } => {
                 let session = params["sessionId"].as_str().unwrap_or_default().to_owned();

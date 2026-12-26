@@ -58,7 +58,7 @@ for line in sys.stdin:
     with open(wire, "a") as out: out.write(json.dumps(message) + "\n")
     method = message["method"]
     if method == "initialize":
-        assert message["params"]["clientCapabilities"] == {"fs":{"readTextFile":True,"writeTextFile":True},"terminal":True}
+        assert message["params"]["clientCapabilities"] == {"fs":{"readTextFile":True,"writeTextFile":True},"terminal":True,"_meta":{"arbora":{"fileSearch":True}}}
         capabilities = {"sessionCapabilities":{"close":{}}}
         reply(message, {"protocolVersion":1,"agentCapabilities":capabilities})
     elif method == "session/new": reply(message, {"sessionId":"local-session"})
@@ -93,17 +93,32 @@ def local_terminal(tmp_path, monkeypatch):
         arguments=("--local-runtime", "--local-model", "test:model"),
     )
     try:
-        terminal.wait_until(lambda: "Compose local turn" in terminal.shown())
+        terminal.wait_until(lambda: " ready " in terminal.shown())
         yield terminal, wire
     finally:
         if terminal.process.poll() is None:
-            terminal.send(b"\x03")
+            terminal.send(b"\x03\x03")
             terminal.process.wait(timeout=10)
         terminal.close()
         server.server_close()
         if pid.exists():
             with pytest.raises(ProcessLookupError):
                 os.kill(int(pid.read_text()), 0)
+
+
+def leave(terminal):
+    """Quit when no turn runs, where one Ctrl+C leaves, and see the program end well."""
+    terminal.wait_until(lambda: " ready " in terminal.shown())
+    terminal.send(b"\x03")
+    assert terminal.process.wait(timeout=10) == 0
+    termios = pytest.importorskip("termios")
+    assert termios.tcgetattr(terminal.master) == terminal.original_terminal
+
+
+def resize(terminal, rows, columns):
+    """Resize, and wait for a frame that was drawn for the new size."""
+    terminal.resize(rows, columns, wait_for_frame=False)
+    terminal.wait_until(lambda: terminal.screen.display[-2] == "\u2500" * columns)
 
 
 def messages(wire):
@@ -113,15 +128,15 @@ def messages(wire):
 def test_local_sequential_turns_are_bound_and_duplicate_enter_is_inert(local_terminal):
     terminal, wire = local_terminal
     terminal.send("first café\r\r\r".encode())
-    terminal.wait_until(lambda: "Turn completed" in terminal.shown())
-    assert "Partial reply: first café" in terminal.shown()
-    terminal.send(b"psecond\r")
     terminal.wait_until(
-        lambda: (
-            "reply: second" in terminal.shown() and "Turn completed" in terminal.shown()
-        )
+        lambda: "first café]52" in terminal.shown() and " ready " in terminal.shown()
     )
-    terminal.quit()
+    assert "Partial reply: first café" in terminal.shown()
+    terminal.send(b"second\r")
+    terminal.wait_until(
+        lambda: "reply: second" in terminal.shown() and " ready " in terminal.shown()
+    )
+    leave(terminal)
     sent = messages(wire)
     prompts = [m for m in sent if m["method"] == "session/prompt"]
     assert [m["id"] for m in prompts] == [3, 4]
@@ -140,11 +155,11 @@ def test_local_cancel_acknowledgement_allows_next_turn(local_terminal, prompt):
     terminal.wait_until(
         lambda: any(m["method"] == "session/prompt" for m in messages(wire))
     )
-    terminal.send(b"c")
-    terminal.wait_until(lambda: "Turn canceled (acknowledged)" in terminal.shown())
-    terminal.send(b"pafter cancel\r")
+    terminal.send(b"\x1b")
+    terminal.wait_until(lambda: "- Stopped." in terminal.shown())
+    terminal.send(b"after cancel\r")
     terminal.wait_until(lambda: "reply: after cancel" in terminal.shown())
-    terminal.quit()
+    leave(terminal)
     sent = messages(wire)
     assert [m["id"] for m in sent if m["method"] == "session/prompt"] == [3, 4]
     assert sum(m["method"] == "session/cancel" for m in sent) == 1
@@ -153,9 +168,10 @@ def test_local_cancel_acknowledgement_allows_next_turn(local_terminal, prompt):
 def test_local_unknown_outcome_closes_without_replay(local_terminal):
     terminal, wire = local_terminal
     terminal.send(b"unknown\r")
-    terminal.wait_until(lambda: "Session closed:" in terminal.shown())
-    terminal.send(b"p\r")
-    terminal.send(b"q")
+    terminal.wait_until(lambda: " closed " in terminal.shown())
+    assert "! Arbora answered a request that was not made" in terminal.shown()
+    terminal.send(b"again\r")
+    terminal.send(b"\x03")
     assert terminal.process.wait(timeout=10) != 0
     assert sum(m["method"] == "session/prompt" for m in messages(wire)) == 1
 
@@ -172,7 +188,7 @@ def test_local_quit_during_backpressure_cancels_and_restores_terminal(
     if external:
         terminal.process.send_signal(signal.SIGINT)
     else:
-        terminal.send(b"\x03")
+        terminal.send(b"\x03\x03")
     assert terminal.process.wait(timeout=10) == 0
     termios = pytest.importorskip("termios")
     assert termios.tcgetattr(terminal.master) == terminal.original_terminal
@@ -185,15 +201,15 @@ def test_local_streamed_text_is_visible_before_turn_ack(local_terminal):
     terminal, wire = local_terminal
     terminal.send(b"stream\r")
     terminal.wait_until(lambda: "Partial " in terminal.shown())
-    assert "Local turn running" in terminal.shown()
-    terminal.resize(12, 40)
+    assert " works " in terminal.shown()
+    resize(terminal, 12, 40)
     terminal.wait_until(lambda: "Partial " in terminal.shown())
-    terminal.resize(40, 100)
+    resize(terminal, 40, 100)
     terminal.wait_until(
-        lambda: "Turn completed" in terminal.shown()
+        lambda: " ready " in terminal.shown()
         and "Partial reply: stream" in terminal.shown()
     )
-    terminal.quit()
+    leave(terminal)
     assert sum(m["method"] == "session/prompt" for m in messages(wire)) == 1
 
 

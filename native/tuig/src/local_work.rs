@@ -1,11 +1,12 @@
 //! Work in a folder with the local Arbora beside this program.
 use crate::local_runtime::{Options, Output, spawn_process};
-use crate::local_session::{LocalTerminal, setup_terminal};
+use crate::local_terminal::{LocalTerminal, setup_terminal};
 use crate::presentation::ThemeSelection;
 use crossterm::event::EventStream;
 use futures_util::StreamExt;
 use std::time::Duration;
 use tokio::sync::mpsc;
+use tokio::time::timeout;
 use tuig_native::door::client::{News, Wish, run as serve};
 use tuig_native::work::input::{Deed, event};
 use tuig_native::work::look::Look;
@@ -13,11 +14,13 @@ use tuig_native::work::paint::{Places, screen};
 use tuig_native::work::talk::Talk;
 
 const TAB: u64 = 1;
+/// How long the connection, and then the backend, have to end by themselves.
+const LEAVING: Duration = Duration::from_secs(3);
 /// The shortest time between two frames that news alone asks for.
 const FRAME: Duration = Duration::from_millis(33);
 
 type Screen = ratatui::Terminal<
-    ratatui::backend::CrosstermBackend<crate::local_session::TerminalOutput<std::fs::File>>,
+    ratatui::backend::CrosstermBackend<crate::local_terminal::TerminalOutput<std::fs::File>>,
 >;
 
 struct Work {
@@ -35,10 +38,7 @@ pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'stati
     let (told, news) = mpsc::channel(256);
     let connection = tokio::spawn(serve(stdout, stdin, wished, told));
     let mut work = Work {
-        talk: Talk {
-            folder: cwd.clone(),
-            ..Talk::default()
-        },
+        talk: Talk::new(cwd.as_str()),
         places: Places::default(),
         look: Look::new(themes.style(), themes.has_colour()),
         wishes,
@@ -50,19 +50,23 @@ pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'stati
     let folder = cwd.into();
     let _ = work.wishes.send(Wish::Open { tab: TAB, folder }).await;
     let shown = show(&mut work, news).await;
+    let shown = shown.and(work.talk.lost.map_or(Ok(()), Err));
     // The connection ends with the last wish, and the backend with the connection.
     drop(work);
-    let _ = tokio::time::timeout(Duration::from_secs(2), connection).await;
-    if tokio::time::timeout(Duration::from_secs(2), child.wait())
-        .await
-        .is_err()
-    {
-        child
-            .kill()
-            .await
-            .map_err(|_| "Cannot stop owned ACP backend")?;
+    let ending = connection.abort_handle();
+    if timeout(LEAVING, connection).await.is_err() {
+        ending.abort();
     }
-    shown
+    match timeout(LEAVING, child.wait()).await {
+        Ok(Ok(status)) if !status.success() => {
+            shown.and(Err("Owned ACP backend did not exit successfully"))
+        }
+        Ok(Ok(_)) => shown,
+        _ => {
+            let killed = child.kill().await;
+            shown.and(killed.map_err(|_| "Cannot stop owned ACP backend"))
+        }
+    }
 }
 
 async fn show(work: &mut Work, news: mpsc::Receiver<News>) -> Result<(), &'static str> {

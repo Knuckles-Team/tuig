@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -77,14 +78,31 @@ def coding_terminal(tmp_path, monkeypatch):
         ),
     )
     try:
-        terminal.wait_until(lambda: "Compose local turn" in terminal.shown())
+        terminal.wait_until(lambda: " ready " in terminal.shown())
         yield terminal, root, wire
     finally:
         if terminal.process.poll() is None:
-            terminal.send(b"\x03")
+            terminal.send(b"\x03\x03")
             terminal.process.wait(timeout=10)
         terminal.close()
         server.server_close()
+
+
+def answer(terminal, key):
+    """Go to the question, once it was on the screen long enough to be read."""
+    time.sleep(0.5)
+    terminal.send(b"\t")
+    terminal.wait_until(lambda: "Left/Right choose" in terminal.shown())
+    terminal.send(key)
+
+
+def leave(terminal):
+    """Quit when no turn runs, where one Ctrl+C leaves, and see the program end well."""
+    terminal.wait_until(lambda: " ready " in terminal.shown())
+    terminal.send(b"\x03")
+    assert terminal.process.wait(timeout=10) == 0
+    termios = pytest.importorskip("termios")
+    assert termios.tcgetattr(terminal.master) == terminal.original_terminal
 
 
 def answers(wire):
@@ -102,20 +120,24 @@ def test_write_shows_diff_applies_on_approval_and_refuses_escape(coding_terminal
     terminal.send(b"edit\r")
     terminal.wait_until(
         lambda: (
-            "Pending approval" in terminal.shown() and "+changed" in terminal.shown()
+            "Change note.txt?" in terminal.shown()
+            and "+ changed" in terminal.shown()
         )
     )
-    assert "-original" in terminal.shown()
+    assert "- original" in terminal.shown()
     assert (root / "note.txt").read_text() == "original\n"
-    terminal.send(b"y")
-    terminal.wait_until(lambda: "Turn completed" in terminal.shown())
+    # Without the way to the question, the letter is only text of a message.
+    terminal.send(b"y\x7f")
+    assert (root / "note.txt").read_text() == "original\n"
+    answer(terminal, b"y")
+    terminal.wait_until(lambda: " ready " in terminal.shown())
     assert (root / "note.txt").read_text() == "changed\n"
     assert not (root.parent / "outside.txt").exists()
     replies = answers(wire)
     assert replies[50]["result"] is None
     assert replies[51]["error"]["data"]["reason"] == "PATH_OUTSIDE_ROOT"
-    assert "Pending approval" not in terminal.shown()
-    terminal.quit()
+    assert "Change note.txt?" not in terminal.shown()
+    leave(terminal)
 
 
 @pytest.mark.spec("TUIG-RUNTIME-R011.8", "TUIG-RUNTIME-R011.12")
@@ -124,9 +146,9 @@ def test_denied_write_leaves_the_file_and_reaches_the_gateway_as_an_error(
 ):
     terminal, root, wire = coding_terminal
     terminal.send(b"edit\r")
-    terminal.wait_until(lambda: "Pending approval" in terminal.shown())
-    terminal.send(b"n")
-    terminal.wait_until(lambda: "Turn completed" in terminal.shown())
+    terminal.wait_until(lambda: "Change note.txt?" in terminal.shown())
+    answer(terminal, b"n")
+    terminal.wait_until(lambda: " ready " in terminal.shown())
     assert (root / "note.txt").read_text() == "original\n"
     assert answers(wire)[50]["error"]["data"]["reason"] == "APPROVAL_DENIED"
-    terminal.quit()
+    leave(terminal)

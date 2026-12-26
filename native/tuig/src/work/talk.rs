@@ -9,6 +9,10 @@ use crate::folder::steps::Step;
 use crate::task_output::terminal_text;
 use std::time::{Duration, Instant};
 
+/// The most text of one conversation that the screen holds.
+pub const HELD_BYTES: usize = 4 * 1024 * 1024;
+const MEASURE_BYTES: usize = HELD_BYTES / 16;
+
 /// An answer sooner than this after the question appeared was meant for something else.
 pub const SETTLE: Duration = Duration::from_millis(400);
 
@@ -35,6 +39,40 @@ pub enum Entry {
     Thought { text: String, open: bool },
     Tool(Tool),
     Note { text: String, bad: bool },
+}
+
+impl Entry {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Person(text) | Self::Agent(text) => text.len(),
+            Self::Thought { text, .. } | Self::Note { text, .. } => text.len(),
+            Self::Tool(tool) => tool.details.iter().map(Detail::bytes).sum(),
+        }
+    }
+}
+
+impl Detail {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Text(text) => text.len(),
+            Self::Change(change) => change.lines.iter().map(|line| line.text.len() + 48).sum(),
+        }
+    }
+}
+
+fn update_bytes(update: &Update) -> usize {
+    match update {
+        Update::Person(text) | Update::Text(text) | Update::Thought(text) => text.len(),
+        Update::Tool(news) => news.shown.iter().flatten().map(shown_bytes).sum(),
+        _ => 0,
+    }
+}
+
+fn shown_bytes(shown: &Shown) -> usize {
+    match shown {
+        Shown::Text(text) => text.len(),
+        Shown::Diff { old, new, .. } => new.len() + old.as_ref().map_or(0, String::len),
+    }
 }
 
 /// A question on the screen. Nothing is chosen until the person chooses.
@@ -85,6 +123,8 @@ pub enum Phase {
     Opening,
     Ready,
     Running,
+    /// The person stopped the turn, and Arbora has not confirmed it yet.
+    Stopping,
     /// The connection or the conversation is over.
     Closed,
 }
@@ -105,9 +145,20 @@ pub struct Talk {
     pub usage: Option<(u64, u64)>,
     /// Lines between the end of the conversation and the view; zero follows the end.
     pub above_end: usize,
+    /// Why the connection is over, when it broke.
+    pub lost: Option<&'static str>,
+    /// Bytes that came in since the conversation was last measured.
+    grown: usize,
 }
 
 impl Talk {
+    pub fn new(folder: impl Into<String>) -> Self {
+        Self {
+            folder: folder.into(),
+            ..Self::default()
+        }
+    }
+
     pub fn note(&mut self, text: impl Into<String>, bad: bool) {
         self.entries.push(Entry::Note {
             text: visible(&text.into()),
@@ -128,7 +179,9 @@ impl Talk {
             News::EditsAllowed { allowed, .. } => self.edits_allowed = allowed,
             News::Ended { ending, .. } => self.ended(ending),
             News::Lost(why) => {
+                self.lost = Some(why);
                 self.asking = None;
+                self.at_question = false;
                 self.phase = Phase::Closed;
                 self.note(why, true);
             }
@@ -189,6 +242,11 @@ impl Talk {
     }
 
     fn update(&mut self, update: Update) {
+        self.grown += update_bytes(&update);
+        if self.grown > MEASURE_BYTES {
+            self.grown = 0;
+            self.bound();
+        }
         match update {
             Update::Person(text) => self.entries.push(Entry::Person(terminal_text(&text))),
             Update::Text(text) => {
@@ -212,6 +270,32 @@ impl Talk {
             Update::Usage { used, size } => self.usage = Some((used, size)),
             Update::Plan(_) | Update::Title(_) => {}
         }
+    }
+
+    /// Leave out the oldest parts of a conversation that is too long to hold.
+    fn bound(&mut self) {
+        let mut over = self
+            .entries
+            .iter()
+            .map(Entry::bytes)
+            .sum::<usize>()
+            .saturating_sub(HELD_BYTES);
+        if over == 0 {
+            return;
+        }
+        let last = self.entries.len().saturating_sub(1);
+        let mut gone = 0;
+        while gone < last && over > 0 {
+            over = over.saturating_sub(self.entries[gone].bytes());
+            gone += 1;
+        }
+        self.entries.drain(..gone);
+        if let Some(Entry::Agent(text) | Entry::Thought { text, .. }) = self.entries.first_mut() {
+            let cut = text.ceil_char_boundary(over.min(text.len()));
+            text.drain(..cut);
+        }
+        let text = "Earlier parts of this conversation are not held here any more.".to_owned();
+        self.entries.insert(0, Entry::Note { text, bad: false });
     }
 
     fn tool(&mut self, news: ToolNews) {

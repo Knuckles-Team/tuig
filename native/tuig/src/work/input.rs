@@ -54,14 +54,22 @@ fn on_key(talk: &mut Talk, places: &Places, key: KeyEvent) -> Deed {
             Deed::Nothing
         }
         _ if talk.at_question => at_question(talk, key),
-        KeyCode::Esc if talk.phase == Phase::Running => Deed::Ask(Wish::Stop { tab: TAB }),
+        KeyCode::Esc if talk.phase == Phase::Running => stop(talk),
         _ => at_draft(talk, key, control),
     }
 }
 
-fn stop_or_quit(talk: &Talk) -> Deed {
+fn stop(talk: &mut Talk) -> Deed {
+    talk.phase = Phase::Stopping;
+    talk.asking = None;
+    talk.at_question = false;
+    Deed::Ask(Wish::Stop { tab: TAB })
+}
+
+/// The first press stops the turn; the second one leaves, confirmed or not.
+fn stop_or_quit(talk: &mut Talk) -> Deed {
     if talk.phase == Phase::Running {
-        Deed::Ask(Wish::Stop { tab: TAB })
+        stop(talk)
     } else {
         Deed::Quit
     }

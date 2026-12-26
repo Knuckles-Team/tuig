@@ -39,7 +39,9 @@ line and the terminal views.
 | `clock` | Injected time source for expiry checks |
 | `coding_approval` | Approval requests, previews and fail-closed decisions |
 | `correlation` | Task, context and run identity binding |
+| `door` | One connection to Arbora for work in a folder, with every open conversation |
 | `execution_graph` | Validated read of the run execution graph |
+| `folder` | Steps in the folder: reads, search, edits and commands, with their questions |
 | `host_effects` | Approved host writes and commands, typed refusals and session records |
 | `host_router` | Routes the agent's client-capability requests through containment and approval, and answers each over the wire |
 | `host_logs` | Host launch receipts and log reads |
@@ -59,6 +61,7 @@ line and the terminal views.
 | `tls` | TLS client configuration: provider, bundled roots and operator CA |
 | `turn_usage` | Turn usage accounting |
 | `workstream` | Workstream attach, exit checkpoint and detach for a coding session |
+| `work` | State, keys and drawing of the work screen |
 | `world_command` | `/world` door parsing into the served world operations, with closed local refusals |
 | `world_view` | Text-first rendering of one served world envelope |
 
@@ -72,7 +75,8 @@ The binary in `main.rs` declares these private modules.
 | `host_log_view` | Host log pane |
 | `inspector_view` | Run inspector pane |
 | `local_runtime` | Explicit local ACP runtime launch |
-| `local_session` | Local ACP interactive session |
+| `local_terminal` | Opens the terminal of the work screen and gives it back |
+| `local_work` | Runs the work screen with the local backend |
 | `presentation` | Palettes, viewports and drawing helpers |
 | `public_details_view` | Collapsed public details pane |
 | `session` | Interactive session state and event loop |

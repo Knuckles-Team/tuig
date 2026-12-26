@@ -201,7 +201,7 @@ impl Host {
 
     fn done(&mut self, id: &Value, step: &Step, params: &Value) -> Act {
         let result = match step {
-            Step::Change { .. } => step.change_in(&self.place).map(|()| json!({})),
+            Step::Change { .. } => step.change_in(&self.place).map(|()| Value::Null),
             Step::Run { .. } => self.started(step, params),
         };
         Act::Send(answered(id, result))

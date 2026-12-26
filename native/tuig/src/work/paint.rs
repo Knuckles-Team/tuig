@@ -371,12 +371,14 @@ fn footer(frame: &mut Frame, area: Rect, talk: &Talk, look: &Look) {
         Phase::Opening => "opens the folder",
         Phase::Ready => "ready",
         Phase::Running => "works",
+        Phase::Stopping => "stops",
         Phase::Closed => "closed",
     };
     let keys = match talk.phase {
         _ if talk.at_question => "Left/Right choose  Enter answer  Up/Down read  Esc back",
         _ if talk.asking.is_some() => "Tab question  Esc stop",
         Phase::Running => "Esc stop  Enter queue",
+        Phase::Stopping => "Ctrl+C quit",
         _ => "Enter send  Alt+Enter new line  Ctrl+C quit",
     };
     let mut words = format!(" {state}");

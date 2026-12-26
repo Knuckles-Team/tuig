@@ -5,39 +5,24 @@ use ratatui::{
     widgets::{Block, Paragraph, Wrap},
 };
 
+const MAX_BYTES: usize = 65_536;
+
 #[derive(Default)]
 pub struct Composer {
     text: String,
     notice: String,
     pub open: bool,
-    local: bool,
 }
 
 impl Composer {
-    pub fn local() -> Self {
-        Self {
-            local: true,
-            ..Self::default()
-        }
-    }
-
-    pub fn clear(&mut self) {
-        self.text.clear();
-        self.notice.clear();
-    }
-
-    fn limit(&self) -> usize {
-        if self.local { 16_384 } else { 65_536 }
-    }
-
     pub fn paste(&mut self, value: &str) {
         let value = value.replace("\r\n", "\n").replace('\r', "\n");
-        if self.text.len() + value.len() > self.limit()
+        if self.text.len() + value.len() > MAX_BYTES
             || value
                 .chars()
                 .any(|c| c.is_control() && c != '\n' && c != '\t')
         {
-            self.notice = format!("Input rejected: maximum {} bytes; text only.", self.limit());
+            self.notice = format!("Input rejected: maximum {} bytes; text only.", MAX_BYTES);
             return;
         }
         self.text.push_str(&value);
@@ -66,10 +51,10 @@ impl Composer {
     }
 
     fn submit(&mut self) -> Option<String> {
-        if self.text.trim().is_empty() || self.text.len() > self.limit() {
+        if self.text.trim().is_empty() || self.text.len() > MAX_BYTES {
             self.notice = format!(
                 "Prompt must contain text and be at most {} bytes",
-                self.limit()
+                MAX_BYTES
             );
             return None;
         }
@@ -79,24 +64,14 @@ impl Composer {
     // contract: TUIG-RUNTIME-R008.2
     pub fn draw(&self, frame: &mut Frame, style: Style, border: Style) {
         let block = Block::bordered()
-            .title(if self.local {
-                "Compose local turn"
-            } else {
-                "Compose one task"
-            })
+            .title("Compose one task")
             .border_style(border)
             .title_style(border);
         let area = frame.area();
         let inner = block.inner(area);
         let text = format!(
-            "Enter: submit | Ctrl+J: newline | Escape: review | Ctrl+C: quit\n{}\n{}\n\n{}▏",
-            if self.local {
-                "Local process session; history ends when you quit."
-            } else {
-                "One new task only; no conversation continuation."
-            },
-            self.notice,
-            self.text
+            "Enter: submit | Ctrl+J: newline | Escape: review | Ctrl+C: quit\nOne new task only; no conversation continuation.\n{}\n\n{}▏",
+            self.notice, self.text
         );
         let paragraph = Paragraph::new(text).style(style).wrap(Wrap { trim: false });
         let offset = paragraph
@@ -116,20 +91,6 @@ mod tests {
     use super::*;
     fn key(code: KeyCode) -> KeyEvent {
         KeyEvent::new(code, KeyModifiers::NONE)
-    }
-
-    // spec: TUIG-RUNTIME-R011.14
-    #[test]
-    fn local_composer_has_the_backend_byte_limit_and_can_clear_completed_drafts() {
-        let mut composer = Composer::local();
-        composer.paste(&"x".repeat(16_384));
-        composer.paste("界");
-        assert_eq!(composer.text.len(), 16_384);
-        assert_eq!(composer.key(key(KeyCode::Enter)).unwrap().len(), 16_384);
-        composer.clear();
-        assert!(composer.key(key(KeyCode::Enter)).is_none());
-        composer.paste("next turn");
-        assert_eq!(composer.key(key(KeyCode::Enter)).unwrap(), "next turn");
     }
 
     // spec: TUIG-RUNTIME-R012.1.3

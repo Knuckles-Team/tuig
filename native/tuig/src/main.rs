@@ -18,8 +18,6 @@ use tuig_native::{
 };
 
 mod cli;
-#[cfg(unix)]
-mod coding_view;
 mod composer;
 mod headless;
 mod host_log_view;
@@ -28,7 +26,7 @@ mod inspector_view;
 use inspector_view::InspectorView;
 mod local_runtime;
 #[cfg(unix)]
-mod local_session;
+mod local_terminal;
 #[cfg(unix)]
 mod local_work;
 mod presentation;

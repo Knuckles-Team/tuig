@@ -13,10 +13,11 @@ use tuig_native::door::updates::Update;
 use tuig_native::folder::question::{Answer, Question};
 use tuig_native::folder::steps::Step;
 use tuig_native::work::diff::visible;
+use tuig_native::work::draft::{Draft, MAX_BYTES};
 use tuig_native::work::input::{Deed, event};
 use tuig_native::work::look::Look;
 use tuig_native::work::paint::{Places, screen};
-use tuig_native::work::talk::{Phase, SETTLE, Talk};
+use tuig_native::work::talk::{Entry, HELD_BYTES, Phase, SETTLE, Talk};
 
 fn question(scope: Option<&str>) -> News {
     let step = Step::Change {
@@ -35,10 +36,8 @@ fn question(scope: Option<&str>) -> News {
     News::Question { tab: 1, question }
 }
 fn talk(news: impl IntoIterator<Item = News>) -> Talk {
-    let mut talk = Talk {
-        phase: Phase::Running,
-        ..Talk::default()
-    };
+    let mut talk = Talk::new("/shop");
+    talk.phase = Phase::Running;
     for one in news {
         talk.receive(one);
     }
@@ -306,4 +305,110 @@ async fn a_yes_after_the_stop_does_nothing() {
     let ending = Ending::Stopped;
     assert_eq!(news.recv().await, Some(News::Ended { tab: 1, ending }));
     assert!(!std::env::temp_dir().join("tuig-must-not-run").exists());
+}
+
+// spec: TUIG-RUNTIME-R011.17.3
+#[test]
+fn a_message_has_a_byte_limit_and_is_empty_after_it_is_sent() {
+    let mut draft = Draft::default();
+    assert!(draft.insert(&"x".repeat(MAX_BYTES)));
+    assert!(!draft.insert("界"));
+    assert_eq!(draft.take().len(), MAX_BYTES);
+    assert_eq!(draft.text(), "");
+    draft.insert("next\r\n\u{1b}turn");
+    assert_eq!(draft.text(), "next\nturn");
+}
+
+// spec: TUIG-RUNTIME-R011.17.3
+#[test]
+fn a_long_conversation_is_bounded_and_says_so() {
+    let mut talk = talk([]);
+    talk.say("the first words".into());
+    for _ in 0..40 {
+        let update = Update::Text("界".repeat(HELD_BYTES / 60));
+        talk.receive(News::Update { tab: 1, update });
+    }
+    let update = Update::Text("the end".into());
+    talk.receive(News::Update { tab: 1, update });
+    let texts = talk.entries.iter().map(|entry| match entry {
+        Entry::Agent(text) => text.len(),
+        Entry::Note { text, .. } => {
+            assert!(text.contains("not held"), "{text}");
+            0
+        }
+        other => panic!("{other:?}"),
+    });
+    let held = texts.sum::<usize>();
+    assert!(
+        held > HELD_BYTES / 2 && held < HELD_BYTES + HELD_BYTES / 8,
+        "{held}"
+    );
+    assert!(matches!(talk.entries.last(), Some(Entry::Agent(text)) if text.ends_with("the end")));
+}
+
+// spec: TUIG-RUNTIME-R011.15.7
+#[tokio::test]
+async fn leaving_cancels_and_closes_even_when_nobody_reads_the_news() {
+    let (mut peer, wishes, mut news) = connected();
+    let folder = std::env::temp_dir();
+    wishes.send(Wish::Open { tab: 1, folder }).await.unwrap();
+    peer.answer("initialize", json!({})).await;
+    peer.answer("session/new", json!({"sessionId": "s"})).await;
+    news.recv().await;
+    wishes
+        .send(Wish::Say {
+            tab: 1,
+            text: "go".into(),
+        })
+        .await
+        .unwrap();
+    let turn = peer.get().await["id"].clone();
+    // More news than the queue holds, and nobody takes them.
+    for _ in 0..40 {
+        peer.note(
+            "s",
+            json!({"sessionUpdate": "agent_message_chunk", "content": {"text": "x"}}),
+        )
+        .await;
+    }
+    drop((wishes, news));
+    assert_eq!(peer.get().await["method"], "session/cancel");
+    let close = peer.get().await;
+    assert_eq!(close["method"], "session/close");
+    peer.put(json!({"jsonrpc": "2.0", "id": turn, "result": {"stopReason": "cancelled"}}))
+        .await;
+    peer.put(json!({"jsonrpc": "2.0", "id": close["id"], "result": {}}))
+        .await;
+    assert_eq!(
+        peer.lines.next_line().await.unwrap(),
+        None,
+        "the connection is closed"
+    );
+}
+
+// spec: TUIG-RUNTIME-R011.15.7
+#[tokio::test]
+async fn an_answer_to_nothing_ends_the_connection_and_sends_nothing_again() {
+    let (mut peer, wishes, mut news) = connected();
+    let folder = std::env::temp_dir();
+    wishes.send(Wish::Open { tab: 1, folder }).await.unwrap();
+    peer.answer("initialize", json!({})).await;
+    peer.answer("session/new", json!({"sessionId": "s"})).await;
+    news.recv().await;
+    wishes
+        .send(Wish::Say {
+            tab: 1,
+            text: "go".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(peer.get().await["method"], "session/prompt");
+    peer.put(json!({"jsonrpc": "2.0", "id": 999, "result": {"stopReason": "end_turn"}}))
+        .await;
+    let why = "Arbora answered a request that was not made";
+    assert_eq!(news.recv().await, Some(News::Lost(why)));
+    let mut talk = talk([News::Lost(why)]);
+    assert_eq!((talk.lost, talk.say("again".into())), (Some(why), None));
+    assert_eq!(peer.get().await["method"], "session/cancel");
+    assert_eq!(peer.get().await["method"], "session/close");
 }

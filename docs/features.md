@@ -33,15 +33,20 @@ expired. Without that attestation, the permission prompt stays in force and an
 input-required task ends the command with an error. The `--override` flag grants
 nothing here and cannot be combined with `--one-shot`.
 
-## Local text sessions
+## Work in a folder
 
-`tuig --local-runtime --local-model PROVIDER:MODEL` opens a local ACP session.
-Compose a turn with Enter. After acknowledgement, `p` opens the next draft;
-`c` cancels an active turn. The backend owns completed-text history within the
-process. Quitting closes that session. In an interactive session the backend may
-ask the terminal to read a file, write a file or run a command inside the
-workspace root. A read inside the root is served without a prompt. A write shows
-its diff and a command shows its command line and directory, and each runs only
-after `y`; `n` or Escape denies it. A path outside the root is refused with
-`PATH_OUTSIDE_ROOT`. No central task inspector, permission grants or durable
-resume are available in this path. See [configuration](configuration.md).
+`tuig --local-runtime --local-model PROVIDER:MODEL` opens the work screen in the
+present folder. Write a message and press Enter to send it. Alt+Enter starts a new
+line. A message that you send during a turn waits for its end. Escape stops the
+turn, and Ctrl+C at rest leaves.
+
+The model can read, list and search the folder without a question. Each edit shows
+its diff and each command its line, and both run only after your yes. Tab goes to
+the question, or click an answer. Nothing is chosen before you choose, and typing a
+message never answers. "Yes, in this session" covers plain edits inside the folder
+until the session ends. It never covers commands or files with secrets. A path
+outside the folder is refused with `PATH_OUTSIDE_ROOT`. A file that changed after
+you saw the diff is not overwritten.
+
+The backend holds the history while the process runs. Leaving closes the session,
+and a later start does not resume it. See [configuration](configuration.md).
