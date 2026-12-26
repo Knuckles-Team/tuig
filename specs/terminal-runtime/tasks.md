@@ -220,3 +220,4 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: The test must show a model of each form, one with unknown controls, a refused value and an answer with two attempts.
   - Refusal triggers: REASONING_VALUE_UNKNOWN, REASONING_VALUE_FORBIDDEN.
   - Accept: `pytest native/tuig/tests/model_choice.rs::the_picker_offers_the_values_of_the_model -q`.
+- [ ] T186 [US1] TUIG-RUNTIME-R025 Show the served sentence for a tool with an unstated effect.
