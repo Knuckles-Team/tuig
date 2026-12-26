@@ -19,6 +19,9 @@ const LEAVING: Duration = Duration::from_secs(3);
 /// The shortest time between two frames that news alone asks for.
 const FRAME: Duration = Duration::from_millis(33);
 
+/// The local Arbora forgets with its process, and a person must know that before the first word.
+const NOT_KEPT: &str = "Local Arbora. This conversation is not kept after you leave.";
+
 type Screen = ratatui::Terminal<
     ratatui::backend::CrosstermBackend<crate::local_terminal::TerminalOutput<std::fs::File>>,
 >;
@@ -30,6 +33,7 @@ struct Work {
     wishes: mpsc::Sender<Wish>,
 }
 
+// contract: TUIG-RUNTIME-R011.17
 pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'static str> {
     let (mut child, cwd) = spawn_process(&options.model, options.root.as_deref())?;
     let stdout = child.stdout.take().ok_or("Missing ACP output pipe")?;
@@ -43,6 +47,7 @@ pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'stati
         look: Look::new(themes.style(), themes.has_colour()),
         wishes,
     };
+    work.talk.note(NOT_KEPT, false);
     if let Some(context) = &options.context {
         work.talk.note(context.as_str(), false);
     }

@@ -115,7 +115,7 @@ def workstream_terminal(tmp_path, monkeypatch):
         ),
     )
     try:
-        terminal.wait_until(lambda: "Compose local turn" in terminal.shown())
+        terminal.wait_until(lambda: " ready " in terminal.shown())
         yield terminal, calls, root
     finally:
         if terminal.process.poll() is None:
@@ -130,15 +130,15 @@ def workstream_terminal(tmp_path, monkeypatch):
 @pytest.mark.spec("TUIG-RUNTIME-R013.2")
 def test_pty_session_shows_a_harness_checkpoint_and_records_exit(workstream_terminal):
     terminal, calls, root = workstream_terminal
-    # The composer opened for the first prompt; the session view keeps the
-    # served context in its transcript, so review reveals it.
-    terminal.send(b"\x1b")
     # The screen shows the served checkpoint before the first prompt.
     terminal.wait_until(lambda: CHECKPOINT in terminal.shown())
     assert CHECKPOINT in terminal.shown()
-    assert "Local process history only" in terminal.shown()
+    assert "This conversation is not kept after you leave." in terminal.shown()
 
-    terminal.quit()
+    terminal.send(b"\x03")
+    assert terminal.process.wait(timeout=10) == 0
+    termios = pytest.importorskip("termios")
+    assert termios.tcgetattr(terminal.master) == terminal.original_terminal
 
     posts = [(path, body) for (method, path, body) in calls if method == "POST"]
     assert [path for path, _ in posts] == [

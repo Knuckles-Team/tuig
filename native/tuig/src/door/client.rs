@@ -4,7 +4,7 @@ use super::wire::{FrameReader, FrameWriter, Incoming, Refusal};
 use crate::folder::host::{Act, Host, answered};
 use crate::folder::question::{Answer, Question};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
@@ -95,7 +95,9 @@ struct Conversation {
 
 struct Door<W> {
     writer: FrameWriter<W>,
-    news: mpsc::Sender<News>,
+    /// What the screen has not taken yet. The connection reads nothing more until it is empty,
+    /// but it still hears what the person wishes.
+    untold: VecDeque<News>,
     /// Answers that come later: ends of commands and results of searches.
     later: mpsc::Sender<Value>,
     waiting: HashMap<u64, Waiting>,
@@ -120,7 +122,7 @@ pub async fn run<R, W>(
     let reading = tokio::spawn(read_all(FrameReader::new(reader), frames));
     let mut door = Door {
         writer: FrameWriter::new(writer),
-        news: news.clone(),
+        untold: VecDeque::new(),
         later,
         waiting: HashMap::new(),
         talks: HashMap::new(),
@@ -131,7 +133,13 @@ pub async fn run<R, W>(
         door.start().await?;
         loop {
             tokio::select! {
-                message = incoming.recv() => match message {
+                place = news.reserve(), if !door.untold.is_empty() => {
+                    let place = place.map_err(|_| "The screen closed")?;
+                    if let Some(news) = door.untold.pop_front() {
+                        place.send(news);
+                    }
+                }
+                message = incoming.recv(), if door.untold.is_empty() => match message {
                     Some(message) => door.receive(message?).await?,
                     None => return Err("Arbora closed the connection"),
                 },
@@ -144,9 +152,11 @@ pub async fn run<R, W>(
         }
     }
     .await;
+    let untold = std::mem::take(&mut door.untold);
     let telling = async {
-        if let Err(why) = outcome {
-            let _ = news.send(News::Lost(why)).await;
+        let Err(why) = outcome else { return };
+        for last in untold.into_iter().chain([News::Lost(why)]) {
+            let _ = news.send(last).await;
         }
     };
     let leaving = async {
@@ -265,7 +275,7 @@ impl<W: AsyncWrite + Unpin> Door<W> {
                     talk.host.ask_again();
                 }
                 let allowed = false;
-                self.tell(News::EditsAllowed { tab, allowed }).await
+                self.tell(News::EditsAllowed { tab, allowed })
             }
         }
     }
@@ -304,13 +314,14 @@ impl<W: AsyncWrite + Unpin> Door<W> {
         let acts = talk.host.answer(number, answer);
         let allowed = talk.host.edits_allowed();
         if allowed != before {
-            self.tell(News::EditsAllowed { tab, allowed }).await?;
+            self.tell(News::EditsAllowed { tab, allowed })?;
         }
         self.act(session, acts).await
     }
 
-    async fn tell(&self, news: News) -> Result<(), &'static str> {
-        self.news.send(news).await.map_err(|_| "The screen closed")
+    fn tell(&mut self, news: News) -> Result<(), &'static str> {
+        self.untold.push_back(news);
+        Ok(())
     }
 
     async fn act(&mut self, session: &str, acts: Vec<Act>) -> Result<(), &'static str> {
@@ -320,7 +331,7 @@ impl<W: AsyncWrite + Unpin> Door<W> {
                 Act::Send(frame) => self.writer.reply(&frame).await?,
                 Act::Ask(question) => {
                     if let Some(tab) = self.talks.get(session).map(|talk| talk.tab) {
-                        self.tell(News::Question { tab, question }).await?;
+                        self.tell(News::Question { tab, question })?;
                     }
                 }
                 Act::WhenEnded(id, end) => {
@@ -359,7 +370,7 @@ impl<W: AsyncWrite + Unpin> Door<W> {
                 match (talk, Update::parse(&params["update"])) {
                     (Some(talk), Some(update)) => {
                         let tab = talk.tab;
-                        self.tell(News::Update { tab, update }).await
+                        self.tell(News::Update { tab, update })
                     }
                     _ => Ok(()),
                 }
@@ -381,9 +392,7 @@ impl<W: AsyncWrite + Unpin> Door<W> {
             }
             (Waiting::Start, Err(_)) => Err("Arbora refused the connection"),
             (Waiting::Open { tab, folder }, Ok(value)) => self.opened(tab, folder, &value).await,
-            (Waiting::Open { tab, .. }, Err(refusal)) => {
-                self.tell(News::Refused { tab, refusal }).await
-            }
+            (Waiting::Open { tab, .. }, Err(refusal)) => self.tell(News::Refused { tab, refusal }),
             (Waiting::Turn { session }, result) => self.ended(&session, result).await,
             (Waiting::Close, _) => Ok(()),
         }
@@ -400,7 +409,7 @@ impl<W: AsyncWrite + Unpin> Door<W> {
         let running = false;
         self.talks
             .insert(session.clone(), Conversation { tab, host, running });
-        self.tell(News::Opened { tab, session }).await
+        self.tell(News::Opened { tab, session })
     }
 
     async fn ended(
@@ -419,6 +428,6 @@ impl<W: AsyncWrite + Unpin> Door<W> {
             Ok(_) => Ending::Finished,
             Err(refusal) => Ending::Failed(refusal),
         };
-        self.tell(News::Ended { tab, ending }).await
+        self.tell(News::Ended { tab, ending })
     }
 }

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
+use tokio::time::timeout;
 use tuig_native::door::client::{Ending, News, Wish, run};
 use tuig_native::door::updates::Update;
 use tuig_native::folder::question::{Answer, Question};
@@ -384,6 +385,39 @@ async fn leaving_cancels_and_closes_even_when_nobody_reads_the_news() {
         None,
         "the connection is closed"
     );
+}
+
+// spec: TUIG-RUNTIME-R011.15.7
+#[tokio::test]
+async fn a_stop_is_sent_at_once_while_the_queue_of_news_is_full() {
+    let (mut peer, wishes, mut news) = connected();
+    let folder = std::env::temp_dir();
+    wishes.send(Wish::Open { tab: 1, folder }).await.unwrap();
+    peer.answer("initialize", json!({})).await;
+    peer.answer("session/new", json!({"sessionId": "s"})).await;
+    news.recv().await;
+    let text = "go".into();
+    wishes.send(Wish::Say { tab: 1, text }).await.unwrap();
+    let turn = peer.get().await["id"].clone();
+    let word =
+        json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "x"}});
+    for _ in 0..40 {
+        peer.note("s", word.clone()).await;
+    }
+    while news.len() < news.max_capacity() {
+        tokio::task::yield_now().await;
+    }
+    wishes.send(Wish::Stop { tab: 1 }).await.unwrap();
+    let stop = timeout(Duration::from_secs(5), peer.get()).await;
+    assert_eq!(stop.expect("the stop waits")["method"], "session/cancel");
+    peer.put(json!({"jsonrpc": "2.0", "id": turn, "result": {"stopReason": "cancelled"}}))
+        .await;
+    // Nothing that was said is lost, and the end comes after it.
+    let mut words = 0;
+    while let Some(News::Update { .. }) = news.recv().await {
+        words += 1;
+    }
+    assert_eq!(words, 40);
 }
 
 // spec: TUIG-RUNTIME-R011.15.7
