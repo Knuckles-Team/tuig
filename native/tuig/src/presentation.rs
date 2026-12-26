@@ -24,6 +24,10 @@ impl ThemeSelection {
         presentation_style(THEMES[self.index], if self.no_color { "1" } else { "" })
     }
 
+    pub fn has_colour(&self) -> bool {
+        !self.no_color
+    }
+
     pub fn border_style(&self) -> Style {
         let style = self.style();
         if !self.no_color && THEMES[self.index] == "canopy" {

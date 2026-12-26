@@ -177,7 +177,7 @@ fn backend_executable() -> Result<PathBuf, &'static str> {
 #[cfg(unix)]
 pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'static str> {
     if !options.headless {
-        return crate::local_session::run(options, themes).await;
+        return crate::local_work::run(options, themes).await;
     }
     let output = Output::new()?;
     let (mut child, mut client, cwd) = spawn_backend(&options.model, options.root.as_deref())?;
@@ -236,6 +236,18 @@ pub(super) fn spawn_backend(
     model: &str,
     workspace_root: Option<&str>,
 ) -> Result<(tokio::process::Child, LocalClient, String), &'static str> {
+    let (mut child, cwd) = spawn_process(model, workspace_root)?;
+    let stdout = child.stdout.take().ok_or("Missing ACP output pipe")?;
+    let stdin = child.stdin.take().ok_or("Missing ACP input pipe")?;
+    Ok((child, TextClient::new(stdout, stdin), cwd))
+}
+
+/// Start the local Arbora for one folder, and name the folder.
+#[cfg(unix)]
+pub(super) fn spawn_process(
+    model: &str,
+    workspace_root: Option<&str>,
+) -> Result<(tokio::process::Child, String), &'static str> {
     let root = match workspace_root {
         Some(path) => std::fs::canonicalize(path)
             .ok()
@@ -248,7 +260,7 @@ pub(super) fn spawn_backend(
     let cwd = root
         .to_str()
         .ok_or("Local workspace must be valid Unicode")?;
-    let mut child = Command::new(backend_executable()?)
+    let child = Command::new(backend_executable()?)
         .args(["--local", "--model", model, "--workspace-root", cwd])
         .current_dir(&root)
         .env_remove("AGENT_BEARER_TOKEN")
@@ -258,9 +270,7 @@ pub(super) fn spawn_backend(
         .kill_on_drop(true)
         .spawn()
         .map_err(|_| "Cannot start arbora-acp; install the compatible Arbora local runtime")?;
-    let stdout = child.stdout.take().ok_or("Missing ACP output pipe")?;
-    let stdin = child.stdin.take().ok_or("Missing ACP input pipe")?;
-    Ok((child, TextClient::new(stdout, stdin), cwd.to_owned()))
+    Ok((child, cwd.to_owned()))
 }
 
 #[cfg(unix)]

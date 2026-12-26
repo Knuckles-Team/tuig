@@ -3,7 +3,11 @@ pub mod attachment;
 pub mod clock;
 pub mod coding_approval;
 pub mod correlation;
+#[cfg(unix)]
+pub mod door;
 pub mod execution_graph;
+#[cfg(unix)]
+pub mod folder;
 pub mod host_effects;
 pub mod host_logs;
 pub mod host_router;
@@ -25,6 +29,8 @@ pub mod task_stream;
 pub mod terminal_event;
 pub mod tls;
 pub mod turn_usage;
+#[cfg(unix)]
+pub mod work;
 pub mod workstream;
 pub mod world_command;
 pub mod world_view;

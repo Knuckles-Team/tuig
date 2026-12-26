@@ -222,69 +222,69 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Accept: `pytest native/tuig/tests/model_choice.rs::the_picker_offers_the_values_of_the_model -q`.
 - [ ] T186 [US1] TUIG-RUNTIME-R025 Show the served sentence for a tool with an unstated effect.
 - [ ] T187 [US5] TUIG-RUNTIME-R011.15 One yes for one step in the folder.
-  - Files: `native/tuig/src/folder/host.rs`, `native/tuig/src/door/client.rs`, planned `native/tuig/tests/work_screen.rs`.
+  - Files: `native/tuig/src/folder/host.rs`, `native/tuig/src/door/client.rs`, `native/tuig/tests/work_screen.rs`.
   - Outcome: The step is served, asked about or refused.
   - Refusal triggers: CAPABILITY_NOT_GRANTED.
   - Accept: `cargo test --test work_screen`.
 - [ ] T188 [US5] TUIG-RUNTIME-R011.15.1 A yes is spent once.
-  - Files: `native/tuig/src/folder/host.rs`, planned `native/tuig/tests/folder_host.rs`.
+  - Files: `native/tuig/src/folder/host.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: One yes leads to at most one step.
   - Refusal triggers: APPROVAL_DENIED.
   - Accept: `cargo test --test folder_host`.
 - [ ] T189 [US5] TUIG-RUNTIME-R011.15.2 A changed file is not overwritten.
-  - Files: `native/tuig/src/folder/place.rs`, planned `native/tuig/tests/folder_host.rs`.
+  - Files: `native/tuig/src/folder/place.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: The file holds the new text, or its own text and a refusal.
   - Refusal triggers: FILE_CHANGED.
   - Accept: `cargo test --test folder_host`.
 - [ ] T190 [US5] TUIG-RUNTIME-R011.15.3 A yes for the session covers plain edits only.
-  - Files: `native/tuig/src/folder/steps.rs`, planned `native/tuig/tests/folder_host.rs`.
+  - Files: `native/tuig/src/folder/steps.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: Only plain edits run without a question.
   - Accept: `cargo test --test folder_host`.
 - [ ] T191 [US5] TUIG-RUNTIME-R011.15.4 No path and no link leads out.
-  - Files: `native/tuig/src/folder/place.rs`, planned `native/tuig/tests/folder_host.rs`.
+  - Files: `native/tuig/src/folder/place.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: The step stays inside the folder.
   - Refusal triggers: PATH_OUTSIDE_ROOT, NOT_FOUND, NOT_TEXT.
   - Accept: `cargo test --test folder_host`.
 - [ ] T192 [US5] TUIG-RUNTIME-R011.15.5 Search and list in the folder.
-  - Files: `native/tuig/src/folder/find.rs`, planned `native/tuig/tests/folder_host.rs`.
+  - Files: `native/tuig/src/folder/find.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: The server gets bounded text.
   - Refusal triggers: PATH_OUTSIDE_ROOT, NOT_FOUND.
   - Accept: `cargo test --test folder_host`.
 - [ ] T193 [US5] TUIG-RUNTIME-R011.15.6 The question names the danger.
-  - Files: `native/tuig/src/folder/danger.rs`, planned `native/tuig/tests/folder_host.rs`.
+  - Files: `native/tuig/src/folder/danger.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: Known dangers stand above the change or command.
   - Accept: `cargo test --test folder_host`.
 - [ ] T194 [US5] TUIG-RUNTIME-R011.15.7 One connection for several conversations.
-  - Files: `native/tuig/src/door/client.rs`, planned `native/tuig/tests/work_screen.rs`.
+  - Files: `native/tuig/src/door/client.rs`, `native/tuig/tests/work_screen.rs`.
   - Outcome: Each conversation gets its own news only.
   - Refusal triggers: CAPABILITY_NOT_GRANTED.
   - Accept: `cargo test --test work_screen`.
 - [ ] T195 [US5] TUIG-RUNTIME-R011.16 A command and all that it started.
-  - Files: `native/tuig/src/folder/command.rs`, planned `native/tuig/tests/folder_host.rs`.
+  - Files: `native/tuig/src/folder/command.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: The server gets output and exit, and nothing stays behind.
   - Refusal triggers: NOT_FOUND.
   - Accept: `cargo test --test folder_host`.
 - [ ] T196 [US5] TUIG-RUNTIME-R011.16.1 The last output is kept.
-  - Files: `native/tuig/src/folder/command.rs`, `native/tuig/src/folder/steps.rs`, planned `native/tuig/tests/folder_host.rs`.
+  - Files: `native/tuig/src/folder/command.rs`, `native/tuig/src/folder/steps.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: The server gets the end of the output with a marker.
   - Accept: `cargo test --test folder_host`.
 - [ ] T197 [US5] TUIG-RUNTIME-R011.16.2 Ending a command ends its group.
-  - Files: `native/tuig/src/folder/command.rs`, planned `native/tuig/tests/folder_host.rs`.
+  - Files: `native/tuig/src/folder/command.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: No process of the group runs any longer.
   - Accept: `cargo test --test folder_host`.
 - [ ] T198 [US5] TUIG-RUNTIME-R011.17 The work screen.
-  - Files: `native/tuig/src/work/paint.rs`, `native/tuig/src/work/talk.rs`, `native/tuig/src/local_work.rs`, planned `native/tuig/tests/work_screen.rs`.
+  - Files: `native/tuig/src/work/paint.rs`, `native/tuig/src/work/talk.rs`, `native/tuig/src/local_work.rs`, `native/tuig/tests/work_screen.rs`.
   - Outcome: The person reads, answers and writes on one screen.
   - Accept: `cargo test --test work_screen`.
 - [ ] T199 [US5] TUIG-RUNTIME-R011.17.1 Only a deliberate answer counts.
-  - Files: `native/tuig/src/work/input.rs`, `native/tuig/src/work/talk.rs`, planned `native/tuig/tests/work_screen.rs`.
+  - Files: `native/tuig/src/work/input.rs`, `native/tuig/src/work/talk.rs`, `native/tuig/tests/work_screen.rs`.
   - Outcome: An answer is sent only for a deliberate choice.
   - Accept: `cargo test --test work_screen`.
 - [ ] T200 [US5] TUIG-RUNTIME-R011.17.2 A question hides nothing.
-  - Files: `native/tuig/src/work/diff.rs`, planned `native/tuig/tests/work_screen.rs`.
+  - Files: `native/tuig/src/work/diff.rs`, `native/tuig/tests/work_screen.rs`.
   - Outcome: The person can read all that a yes is for.
   - Accept: `cargo test --test work_screen`.
 - [ ] T201 [US5] TUIG-RUNTIME-R011.17.3 Messages wait for the turn.
-  - Files: `native/tuig/src/work/talk.rs`, planned `native/tuig/tests/work_screen.rs`.
+  - Files: `native/tuig/src/work/talk.rs`, `native/tuig/tests/work_screen.rs`.
   - Outcome: The message starts the next turn.
   - Accept: `cargo test --test work_screen`.

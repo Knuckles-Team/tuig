@@ -29,6 +29,8 @@ use inspector_view::InspectorView;
 mod local_runtime;
 #[cfg(unix)]
 mod local_session;
+#[cfg(unix)]
+mod local_work;
 mod presentation;
 mod public_details_view;
 mod session;

@@ -28,7 +28,7 @@ use tuig_native::{
 const TRANSCRIPT_BYTES: usize = 128 * 1024;
 const TURN_LIMIT: usize = 64;
 
-struct TerminalOutput<W: Write> {
+pub(super) struct TerminalOutput<W: Write> {
     writer: Option<std::io::BufWriter<W>>,
     cleanup: Rc<Cell<bool>>,
 }
@@ -307,7 +307,7 @@ fn restore_terminal(output: &mut impl Write) {
     );
 }
 
-struct TerminalCleanup<W: Write> {
+pub(super) struct TerminalCleanup<W: Write> {
     output: W,
     cleanup: Rc<Cell<bool>>,
 }
@@ -319,13 +319,15 @@ impl<W: Write> Drop for TerminalCleanup<W> {
     }
 }
 
-struct LocalTerminal<'a> {
-    terminal: ratatui::Terminal<CrosstermBackend<TerminalOutput<std::fs::File>>>,
-    cleanup: TerminalCleanup<&'a mut std::fs::File>,
+pub(super) struct LocalTerminal<'a> {
+    pub(super) terminal: ratatui::Terminal<CrosstermBackend<TerminalOutput<std::fs::File>>>,
+    pub(super) cleanup: TerminalCleanup<&'a mut std::fs::File>,
 }
 
 /// Open the alternate screen and terminal input for the local session.
-fn setup_terminal<'a>(output: &'a mut std::fs::File) -> Result<LocalTerminal<'a>, &'static str> {
+pub(super) fn setup_terminal<'a>(
+    output: &'a mut std::fs::File,
+) -> Result<LocalTerminal<'a>, &'static str> {
     let cleanup = Rc::new(Cell::new(false));
     let initialized = (|| {
         crossterm::terminal::enable_raw_mode()?;
