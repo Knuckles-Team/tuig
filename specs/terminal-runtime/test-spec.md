@@ -2071,11 +2071,11 @@ Each row and the test that proves it, as its Verification cell states.
 - `TUIG-RUNTIME-R025`: `native/tuig/src/approvals_view.rs::a_tool_with_an_unstated_effect_shows_the_served_sentence` (planned). A request with `because` set to `unstated` shows the served sentence; one without the fields shows as before.
 - `TUIG-RUNTIME-R026`: planned; its open part needs its own test.
 - `TUIG-RUNTIME-R026.1`: L2 `native/tuig/tests/bypass.rs::the_mode_is_shown_accepted_once_and_ended`, `native/tuig/tests/bypass.rs::an_end_at_arbora_takes_the_word_of_this_window_back`, `native/tuig/tests/bypass.rs::an_arbora_that_does_not_tell_it_is_named`.
-- `TUIG-RUNTIME-R027`: L2 `native/tuig/tests/work_screen.rs::a_program_and_its_calls_are_one_group`.
+- `TUIG-RUNTIME-R027`: L2 `native/tuig/tests/work_screen.rs::a_program_and_its_calls_are_one_group`, `native/tuig/tests/come_back.rs::one_line_says_what_was_asked_and_how_much_came`.
 - `TUIG-RUNTIME-R028`: `tests/test_development_skill.py::test_skill_frontmatter_is_valid` checks the folder, name, description length, licence and metadata. `tests/test_development_skill.py::test_skill_body_names_nothing_private` checks the text for hosts, addresses and local paths.
 - `TUIG-RUNTIME-R029`: L2 `native/tuig/tests/door.rs::a_broken_connection_goes_on_without_a_second_effect`, `native/tuig/tests/door.rs::a_refusal_names_its_reason_and_its_setting`.
 - `TUIG-RUNTIME-R030`: planned; its open part needs its own test.
-- `TUIG-RUNTIME-R030.1`: L2 `native/tuig/tests/door.rs::a_conversation_is_listed_loaded_taken_over_and_deleted`, `native/tuig/tests/palette.rs::earlier_conversations_are_found_opened_taken_and_deleted`, `native/tuig/tests/palette.rs::the_newest_conversation_of_the_folder_goes_on`.
+- `TUIG-RUNTIME-R030.1`: L2 `native/tuig/tests/door.rs::a_conversation_is_listed_loaded_taken_over_and_deleted`, `native/tuig/tests/palette.rs::earlier_conversations_are_found_opened_taken_and_deleted`, `native/tuig/tests/palette.rs::the_newest_conversation_of_the_folder_goes_on`, `native/tuig/tests/come_back.rs::an_earlier_turn_that_was_stopped_or_failed_says_so`.
 - `TUIG-RUNTIME-R031`: L2 `native/tuig/tests/folder_host.rs::a_question_of_a_connector_shows_the_whole_call`, `native/tuig/tests/folder_host.rs::a_link_to_a_file_with_secrets_is_asked_about`.
 - `TUIG-RUNTIME-R032`: L2 `native/tuig/tests/sign_in.rs::a_person_signs_in_and_the_credential_is_renewed`, `native/tuig/tests/sign_in.rs::an_answer_with_another_state_is_refused`.
 - `TUIG-RUNTIME-R033`: planned; its open part needs its own test.
@@ -2089,7 +2089,7 @@ Each row and the test that proves it, as its Verification cell states.
 - `TUIG-RUNTIME-R037`: planned; its open part needs its own test.
 - `TUIG-RUNTIME-R037.1`: L2 `native/tuig/tests/palette.rs::every_action_has_a_key_and_stands_in_the_list`, `native/tuig/tests/palette.rs::an_entry_writes_text_and_starts_nothing`, `tests/test_native_window_pty.py::test_an_answer_is_copied_and_every_action_is_listed`.
 - `TUIG-RUNTIME-R038`: planned; its open part needs its own test.
-- `TUIG-RUNTIME-R038.1`: L2 `native/tuig/tests/palette.rs::a_model_is_chosen_from_the_served_list`, `native/tuig/tests/door.rs::a_model_that_is_gone_is_refused_with_the_ones_that_are_there`.
+- `TUIG-RUNTIME-R038.1`: L2 `native/tuig/tests/palette.rs::a_model_is_chosen_from_the_served_list`, `native/tuig/tests/door.rs::a_model_that_is_gone_is_refused_with_the_ones_that_are_there`, `native/tuig/tests/come_back.rs::a_conversation_that_is_opened_again_keeps_its_model`, `native/tuig/tests/come_back.rs::a_model_that_is_gone_is_named_and_nothing_is_sent_before_a_choice`, `native/tuig/tests/come_back.rs::a_message_that_was_refused_for_its_model_is_sent_after_the_choice`.
 - `TUIG-RUNTIME-R039`: planned L2 `native/tuig/tests/palette.rs::a_memory_is_corrected_and_deleted`.
 - `TUIG-RUNTIME-R040`: planned; its open part needs its own test.
 - `TUIG-RUNTIME-R040.1`: L2 `native/tuig/tests/window.rs::the_steps_of_a_plan_stand_with_their_state_while_it_runs`.

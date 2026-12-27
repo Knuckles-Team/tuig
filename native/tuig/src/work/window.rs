@@ -197,6 +197,8 @@ impl Window {
         let session = listed.session.clone();
         let talk = self.talk();
         talk.title.clone_from(&listed.title);
+        // It has a model of its own, and not the one of the tab beside it.
+        (talk.model, talk.restores) = (None, true);
         talk.session = Some(session.clone());
         deeds.push(Deed::Ask(Wish::Load {
             tab,
@@ -464,7 +466,7 @@ impl Window {
     /// The deed for a message that goes out now.
     pub fn sent(&mut self, at: usize, text: Option<String>) -> Vec<Deed> {
         let Some(text) = text else {
-            return Vec::new();
+            return self.ask_model(at);
         };
         let talk = &self.talks[at];
         let (tab, model) = (talk.tab, talk.model.clone());
@@ -474,6 +476,14 @@ impl Window {
             deeds.push(Deed::Run(Errand::Bypass));
         }
         deeds
+    }
+
+    /// Bring the list of the models up for a conversation that has lost its own.
+    fn ask_model(&mut self, at: usize) -> Vec<Deed> {
+        if at != self.at || self.over.is_some() || !std::mem::take(&mut self.talks[at].asks_model) {
+            return Vec::new();
+        }
+        self.ask_arbora(Action::Model)
     }
 
     fn listed(&mut self, listed: Result<Vec<Listed>, Refusal>) {

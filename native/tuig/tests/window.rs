@@ -149,6 +149,7 @@ fn a_connection_that_comes_back_replaces_the_conversation_and_says_what_is_uncle
         running: false,
         left_out: 0,
         unknown: vec!["command".to_owned()],
+        ..Loaded::default()
     };
     let session = "s1".to_owned();
     let deeds = window.receive(News::Loaded {

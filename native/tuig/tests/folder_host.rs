@@ -496,8 +496,10 @@ fn a_question_of_a_connector_shows_the_whole_call() {
     let folder = Folder::new("connector");
     let mut host = folder.host();
     let whole = "shop.order\n{\"item\": \"tea\u{202e}\", \"count\": 2}";
-    let text = json!({"type": "content", "content": {"type": "text", "text": whole}});
-    let call = json!({"toolCallId": "c9", "title": "shop.order", "content": [text]});
+    let text = |text: &str| json!({"type": "content", "content": {"type": "text", "text": text}});
+    // The reason comes first; it stands with the dangers and never in the place of the call.
+    let parts = [text("pays for something"), text(whole)];
+    let call = json!({"toolCallId": "c9", "title": "shop.order", "content": parts});
     let about = json!({"arbora": {"digest": "d", "kind": "connector", "money": true,
         "why": "pays for something"}});
     let params = json!({"toolCall": call, "options": [

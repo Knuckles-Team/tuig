@@ -204,7 +204,10 @@ impl Host {
         let wider = params["options"].as_array().into_iter().flatten();
         let mut wider = wider.filter(|option| option["kind"] == "allow_always");
         let scope = wider.next().and_then(|option| option["name"].as_str());
-        let mut question = self.question(Step::call(call)?, false);
+        let mut question = self.question(
+            Step::call(call, about["why"].as_str().unwrap_or(""))?,
+            false,
+        );
         question.scope = scope.map(|name| name.trim_start_matches("Yes, ").to_owned());
         question.money = about["money"] == true;
         question.dangers = said_dangers(about);

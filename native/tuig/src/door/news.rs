@@ -91,6 +91,10 @@ pub struct Loaded {
     pub left_out: u64,
     /// The kinds of the effects of which nobody knows whether they happened.
     pub unknown: Vec<String>,
+    /// The model of its last turn, when the person chose one.
+    pub model: Option<String>,
+    /// That model, when it is not there for this person any more.
+    pub model_gone: Option<String>,
 }
 
 impl Loaded {
@@ -98,8 +102,11 @@ impl Loaded {
         let told = &answer["_meta"]["arbora"];
         let effects = told["effects"].as_array().into_iter().flatten();
         let unknown = effects.filter(|effect| effect["state"] == "unknown");
+        let named = |key: &str| told[key].as_str().map(str::to_owned);
         Self {
             running: told["running"] == true,
+            model: named("model"),
+            model_gone: named("modelGone"),
             left_out: told["leftOut"].as_u64().unwrap_or_default(),
             unknown: unknown
                 .map(|effect| effect["kind"].as_str().unwrap_or("step").to_owned())

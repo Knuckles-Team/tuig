@@ -32,6 +32,10 @@ pub struct Tool {
     pub details: Vec<Detail>,
     pub open: bool,
     pub parent: Option<String>,
+    /// A program that the model wrote; its steps are its parts.
+    pub program: bool,
+    /// How much its answer brought, in a few words; the answer itself shows when it is open.
+    pub came: Option<String>,
     /// The page of arbora where the person decides this one.
     pub page: Option<String>,
 }
@@ -141,6 +145,12 @@ pub enum Phase {
 
 #[derive(Default)]
 pub struct Talk {
+    /// An earlier conversation is on its way, and it brings its model.
+    pub restores: bool,
+    /// The model of the conversation is gone; nothing is sent until the person chose.
+    pub no_model: bool,
+    /// The list of the models has to come up.
+    pub asks_model: bool,
     /// The number of its tab.
     pub tab: u64,
     pub folder: String,
@@ -321,12 +331,24 @@ impl Talk {
     /// Write a message: it is sent now, or after the running turn.
     pub fn say(&mut self, text: String) -> Option<String> {
         (self.above_end, self.recalled) = (0, 0);
+        self.asks_model = self.no_model;
         self.queued.push(text);
         self.next_message()
     }
 
+    // contract: TUIG-RUNTIME-R038.1
+    /// The person chose; a message that waited for it is sent now.
+    pub fn choose(&mut self, model: Option<String>) -> Option<String> {
+        (self.model, self.no_model, self.asks_model) = (model, false, false);
+        self.next_message()
+    }
+
+    fn model_gone(&mut self) {
+        (self.model, self.no_model, self.asks_model) = (None, true, true);
+    }
+
     fn next_message(&mut self) -> Option<String> {
-        if self.phase != Phase::Ready || self.queued.is_empty() {
+        if self.phase != Phase::Ready || self.no_model || self.queued.is_empty() {
             return None;
         }
         let text = self.queued.remove(0);
@@ -356,6 +378,17 @@ impl Talk {
     }
 
     fn loaded(&mut self, loaded: &Loaded) {
+        if std::mem::take(&mut self.restores) {
+            self.model.clone_from(&loaded.model);
+            if let Some(gone) = &loaded.model_gone {
+                let gone = visible(gone);
+                self.model_gone();
+                self.note(
+                    format!("This conversation worked with {gone}, which is not there for you any more. Choose a model with F3 before you go on."),
+                    true,
+                );
+            }
+        }
         if loaded.left_out > 0 {
             let text = format!("{} earlier turns are not shown.", loaded.left_out);
             self.entries.insert(0, Entry::Note { text, bad: false });
@@ -461,6 +494,8 @@ impl Talk {
                 }
             }
             Update::Tool(news) => self.tool(news),
+            Update::TurnEnded { stopped: true } => self.note("Stopped.", false),
+            Update::TurnEnded { stopped: false } => self.note("This turn failed.", true),
             Update::Usage { used, size } => self.usage = Some((used, size)),
             Update::Plan(steps) => self.steps = steps,
             Update::Title(title) => self.title = visible(&title.replace('\n', " ")),
@@ -494,6 +529,17 @@ impl Talk {
         self.rows.forget();
     }
 
+    /// A message that arbora did not take waits as the next one.
+    fn wait_again(&mut self, sent: Option<String>) {
+        let Some(sent) = sent else { return };
+        let shown = terminal_text(&sent);
+        if matches!(self.entries.last(), Some(Entry::Person(text)) if *text == shown) {
+            self.entries.pop();
+            self.rows.forget();
+        }
+        self.queued.insert(0, sent);
+    }
+
     fn tool_at(&self, id: &str) -> Option<usize> {
         let is = |entry: &Entry| matches!(entry, Entry::Tool(tool) if tool.id == id);
         self.entries.iter().rposition(is)
@@ -515,7 +561,6 @@ impl Talk {
             .tool_at(&news.id)
             .filter(|at| !begins || !self.is_of_an_earlier_turn(*at))
             .unwrap_or_else(|| self.new_tool(&news));
-        self.rows.changed(at);
         if let Entry::Tool(tool) = &mut self.entries[at] {
             let page = news.approval.as_deref().and_then(page_of);
             let page = page.zip(self.address.as_ref());
@@ -523,6 +568,10 @@ impl Talk {
                 .map(|(page, address)| format!("{address}{page}"))
                 .or(tool.page.take());
             tool.change(news);
+        }
+        // The number and the end of its parts decide how a program is drawn.
+        for part in super::rows::family(&self.entries, at) {
+            self.rows.changed(part);
         }
     }
 
@@ -554,7 +603,8 @@ impl Talk {
 
     fn ended(&mut self, ending: Ending) {
         self.phase = Phase::Ready;
-        (self.sent, self.since) = (None, None);
+        let sent = self.sent.take();
+        self.since = None;
         self.no_question();
         for (at, entry) in self.entries.iter_mut().enumerate() {
             if let Entry::Tool(tool) = entry
@@ -569,7 +619,8 @@ impl Talk {
             Ending::Stopped => self.note("Stopped.", false),
             Ending::Failed(refusal) => {
                 if refusal.reason.as_deref() == Some("model_not_available") {
-                    self.model = None;
+                    self.model_gone();
+                    self.wait_again(sent);
                 }
                 self.note(why(&refusal), true);
             }
@@ -581,13 +632,15 @@ impl Tool {
     fn change(&mut self, news: ToolNews) {
         if let Some(title) = news.title {
             // The tool in which a model writes a program that makes the steps.
-            self.title = match title.as_str() {
-                "run_code" => "Program".to_owned(),
-                _ => visible(&title),
+            self.program = title == "run_code";
+            self.title = match self.program {
+                true => "Program".to_owned(),
+                false => visible(&title),
             };
         }
         self.kind = news.kind.unwrap_or(self.kind);
         self.state = news.state.unwrap_or(self.state);
+        self.came = news.came.as_deref().map(visible).or(self.came.take());
         let Some(shown) = news.shown.filter(|shown| !shown.is_empty()) else {
             return;
         };
@@ -623,7 +676,9 @@ pub fn why(refusal: &Refusal) -> String {
         }
         Some("model_not_available") => {
             let names = refusal.allowed.join(", ");
-            format!("This model is not there for you. You can choose: {names}")
+            format!(
+                "This model is not there for you, so the message was not sent. You can choose: {names}"
+            )
         }
         Some("session_open_elsewhere") => {
             "This conversation is open in another window. Press Enter to take it here".to_owned()

@@ -109,6 +109,8 @@ pub struct ToolNews {
     pub parent: Option<String>,
     /// The person decides this one at the page of arbora; its number there.
     pub approval: Option<String>,
+    /// How much its answer brought, in a few words.
+    pub came: Option<String>,
 }
 
 impl ToolNews {
@@ -126,6 +128,7 @@ impl ToolNews {
             path: value["locations"][0]["path"].as_str().map(str::to_owned),
             shown: Shown::list(&value["content"]),
             parent: about["parent"].as_str().map(str::to_owned),
+            came: about["came"].as_str().map(str::to_owned),
             approval: about["approval"]
                 .as_str()
                 .filter(|_| at_page)
@@ -147,6 +150,10 @@ pub enum Update {
     Text(String),
     Thought(String),
     Tool(ToolNews),
+    /// How an earlier turn ended that has no answer.
+    TurnEnded {
+        stopped: bool,
+    },
     Plan(Vec<PlanStep>),
     /// Tokens in the context now, and how many fit.
     Usage {
@@ -163,7 +170,10 @@ impl Update {
             "user_message_chunk" => text().map(Self::Person),
             "agent_message_chunk" => text().map(Self::Text),
             "agent_thought_chunk" => text().map(Self::Thought),
-            "tool_call" | "tool_call_update" => ToolNews::parse(update).map(Self::Tool),
+            "tool_call" | "tool_call_update" => match ending(update) {
+                Some(stopped) => Some(Self::TurnEnded { stopped }),
+                None => ToolNews::parse(update).map(Self::Tool),
+            },
             "plan" => Some(Self::Plan(plan(&update["entries"])?)),
             "usage_update" => Some(Self::Usage {
                 used: update["used"].as_u64()?,
@@ -172,6 +182,19 @@ impl Update {
             "session_info_update" => update["title"].as_str().map(|t| Self::Title(t.to_owned())),
             _ => None,
         }
+    }
+}
+
+/// A card of the history that tells the end of its turn and no step: whether it was stopped.
+fn ending(card: &Value) -> Option<bool> {
+    let about = &card["_meta"]["arbora"];
+    match about["state"]
+        .as_str()
+        .filter(|_| about["history"] == true)?
+    {
+        "stopped" => Some(true),
+        "turn failed" => Some(false),
+        _ => None,
     }
 }
 

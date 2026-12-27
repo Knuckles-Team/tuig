@@ -140,8 +140,8 @@ fn taken(window: &mut Window, value: Value) -> Vec<Deed> {
         Value::Act(action) => window.act(action),
         Value::Session(listed) => window.load(&listed, false),
         Value::Model(model) => {
-            window.talk().model = model;
-            Vec::new()
+            let next = window.talk().choose(model);
+            window.sent(window.at, next)
         }
         Value::File(name) => {
             // It is a word of the message. The agent reads the file when it needs it.

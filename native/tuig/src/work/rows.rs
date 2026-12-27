@@ -63,9 +63,9 @@ impl Rows {
         }
         self.known.resize_with(entries.len(), || None);
         let mut whole = 0;
-        for (known, entry) in self.known.iter_mut().zip(entries) {
+        for (at, known) in self.known.iter_mut().enumerate() {
             let row = known.get_or_insert_with(|| {
-                let lines = entry_lines(entry, width, look);
+                let lines = lines_at(entries, at, width, look);
                 let height = lines.len();
                 Row {
                     height,
@@ -81,13 +81,13 @@ impl Rows {
             ..View::default()
         };
         let mut start = 0;
-        for (at, (known, entry)) in self.known.iter_mut().zip(entries).enumerate() {
+        for (at, known) in self.known.iter_mut().enumerate() {
             let Some(row) = known else { continue };
             let end = start + row.height;
             if end > top && start < top + height {
                 let lines = row
                     .lines
-                    .get_or_insert_with(|| entry_lines(entry, width, look));
+                    .get_or_insert_with(|| lines_at(entries, at, width, look));
                 let seen = lines.iter().skip(top.saturating_sub(start));
                 view.parts.push((view.lines.len(), at));
                 let left = height - view.lines.len();
@@ -98,6 +98,44 @@ impl Rows {
             start = end;
         }
         view
+    }
+}
+
+/// A program and its parts around the entry `at`; only that entry when it belongs to none.
+pub fn family(entries: &[Entry], at: usize) -> std::ops::Range<usize> {
+    let tool = |at: usize| match entries.get(at) {
+        Some(Entry::Tool(tool)) => Some(tool),
+        _ => None,
+    };
+    let Some(one) = tool(at) else {
+        return at..at + 1;
+    };
+    let name = one.parent.as_ref().unwrap_or(&one.id);
+    let part = |at: usize| tool(at).is_some_and(|tool| tool.parent.as_ref() == Some(name));
+    let mut first = at;
+    while first > 0 && part(first) {
+        first -= 1;
+    }
+    let mut end = at + 1;
+    while part(end) {
+        end += 1;
+    }
+    first..end
+}
+
+/// The rows of the entry `at`. Of a program with one step only the step is shown.
+fn lines_at(entries: &[Entry], at: usize, width: usize, look: &Look) -> Vec<Line<'static>> {
+    let group = family(entries, at);
+    let lone = group.len() == 2
+        && matches!(&entries[group.start], Entry::Tool(tool) if tool.program && tool.details.is_empty());
+    match (&entries[at], lone) {
+        (Entry::Tool(_), true) if at == group.start => Vec::new(),
+        (Entry::Tool(tool), true) => {
+            let mut lines = vec![Line::default()];
+            tool_lines(tool, false, width, look, &mut lines);
+            lines
+        }
+        (entry, _) => entry_lines(entry, width, look),
     }
 }
 
@@ -149,7 +187,7 @@ pub fn entry_lines(entry: &Entry, width: usize, look: &Look) -> Vec<Line<'static
             if tool.parent.is_some() {
                 lines.clear();
             }
-            tool_lines(tool, width, look, &mut lines);
+            tool_lines(tool, tool.parent.is_some(), width, look, &mut lines);
         }
         Entry::Note { text, bad } => {
             let (mark, style) = if *bad {
@@ -193,24 +231,22 @@ pub fn state_words(state: ToolState, look: &Look) -> (&'static str, &'static str
     }
 }
 
-fn tool_lines(tool: &Tool, width: usize, look: &Look, lines: &mut Vec<Line<'static>>) {
+fn tool_lines(tool: &Tool, below: bool, width: usize, look: &Look, lines: &mut Vec<Line<'static>>) {
     let (mark, words, style) = state_words(tool.state, look);
-    let part = if tool.parent.is_some() {
-        "    \u{2514} "
+    let (part, inside) = if below {
+        ("    \u{2514} ", "        ")
     } else {
-        "  "
+        ("  ", "    ")
     };
-    let inside = if tool.parent.is_some() {
-        "        "
-    } else {
-        "    "
-    };
+    let fold = if tool.open { "\u{25be}" } else { "\u{25b8}" };
+    let came = tool.came.iter().map(|came| format!("  {fold} {came}"));
     let head = [
         Span::styled(
             tool.title.clone(),
             look.tool.add_modifier(ratatui::style::Modifier::BOLD),
         ),
         Span::styled(format!("  {words}"), style),
+        Span::styled(came.collect::<String>(), look.muted),
     ];
     let first = [
         Span::styled(part, look.line),
@@ -228,6 +264,9 @@ fn tool_lines(tool: &Tool, width: usize, look: &Look, lines: &mut Vec<Line<'stat
             (&[Span::raw(inside)], &[Span::raw(inside)]),
             width,
         );
+    }
+    if tool.came.is_some() && !tool.open {
+        return;
     }
     let room = width.saturating_sub(inside.len());
     let mut shown = Vec::new();

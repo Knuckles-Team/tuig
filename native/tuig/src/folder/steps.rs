@@ -48,12 +48,22 @@ impl Step {
         }
     }
 
-    /// The call of a connector or of arbora that a question is about.
-    pub fn call(call: &Value) -> Result<Self, Refused> {
+    /// The call of a connector or of arbora that a question is about; `why` is shown already.
+    pub fn call(call: &Value, why: &str) -> Result<Self, Refused> {
         let shown = Shown::list(&call["content"]).unwrap_or_default();
-        let Some(Shown::Text(whole)) = shown.into_iter().next() else {
+        // Why it is asked can stand before the call itself, so every part is read.
+        let texts = shown.into_iter().map(|part| match part {
+            Shown::Text(text) => Some(text),
+            Shown::Diff { .. } => None,
+        });
+        let mut texts: Vec<String> = texts.collect::<Option<_>>().ok_or(Refused::NotGranted)?;
+        if texts.len() > 1 {
+            texts.retain(|text| text != why);
+        }
+        let whole = texts.join("\n\n");
+        if whole.trim().is_empty() {
             return Err(Refused::NotGranted);
-        };
+        }
         let name = call["title"].as_str().unwrap_or("a call").to_owned();
         Ok(Self::Call { name, whole })
     }
