@@ -59,6 +59,26 @@ key ends it everywhere. The bounds of the folder stay.
 `--headless --prompt TEXT` submits one text task and prints unary snapshots.
 `--observe-task TASK_ID` prints the state of a task and never cancels it.
 
+## The window in another program
+
+`tuig --pipe [FOLDER]` runs the same window for a program that draws it. The program reads
+lines of JSON from standard output and writes lines of JSON to standard input. A line
+from Tuig has a `kind`:
+
+| `kind` | Holds |
+| --- | --- |
+| `state` | The tabs with their state and question, the open list, the bypass, a short message. |
+| `entries` | The changed entries of the shown tab: `parts` holds pairs of a place and an entry. `whole` says that the older ones are gone. |
+| `back` | A message that never arrived, for the message box. |
+| `copy` | Text for the clipboard. |
+| `files`, `credential` | The answer to such a wish, with its `number`. |
+
+A line to Tuig has a `do`: `say`, `answer`, `stop`, `take`, `show` and `close` name a `tab`.
+`open` names a `folder`. `act` names an action of the window. `choose`, `delete` and
+`filter` work in the open list. `accept`, `off`, `look` and `dismiss` belong to the bypass
+and the panels. `files` and `credential` ask, and `quit` ends. Tuig also ends when the
+program closes its end.
+
 ## One-shot tool tasks
 
 `tuig --one-shot` reads one JSON object from standard input. It needs `operation`

@@ -5,7 +5,7 @@
 | Variable | Meaning |
 | --- | --- |
 | `AGENT_URL` | Arbora endpoint; default `http://localhost:8000`. |
-| `AGENT_BEARER_TOKEN` | Caller credential. It wins over a kept sign-in and is never renewed here. |
+| `AGENT_BEARER_TOKEN` | Caller credential. It wins over a kept sign-in and is never renewed here. An Arbora without sign-in on this machine needs none: Tuig reads its secret from the private file that Arbora keeps for you. |
 | `AGENT_SIGN_IN_CLIENT` | Public client of `tuig --sign-in`; default `arbora-terminal`. |
 | `AGENT_WORKSTREAM` | When set, a local coding session attaches to the caller's workstream through `AGENT_URL`. |
 | `AGENT_AUTH_MODE` | `bearer` by default; `none` only for explicit loopback. |

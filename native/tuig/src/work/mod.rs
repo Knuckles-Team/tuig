@@ -12,5 +12,8 @@ pub mod picker;
 pub mod rich;
 pub mod rows;
 pub mod talk;
+pub mod told;
+pub mod tree;
 pub mod window;
+pub mod wished;
 pub mod wrap;

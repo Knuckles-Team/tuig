@@ -89,6 +89,11 @@ impl Access {
         format!("{} needs a sign-in: tuig --sign-in", self.address())
     }
 
+    /// The credential of the moment, renewed when it is close to its end.
+    pub async fn credential(&self) -> Option<String> {
+        self.keeper.bearer(&self.client).await.ok().flatten()
+    }
+
     async fn with_sign_in(&self, request: RequestBuilder) -> Result<RequestBuilder, Broken> {
         let bearer = self.keeper.bearer(&self.client).await;
         let Some(token) = bearer.map_err(Broken::over)? else {

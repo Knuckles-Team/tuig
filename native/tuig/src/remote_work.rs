@@ -10,18 +10,27 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 use tuig_native::AuthMode;
-use tuig_native::door::access::{Access, address, client};
+use tuig_native::door::access::{Access, address, client, is_here};
 use tuig_native::door::carrier::Carrier;
 use tuig_native::door::client::run as serve;
 use tuig_native::sign_in::{self, Keeper};
+use tuig_native::state_dir::local_secret;
 use tuig_native::work::window::{Deed, Errand, Window};
 
 /// How long the connection has to end the open turns after the person left.
 const LEAVING: Duration = Duration::from_secs(4);
 
+/// What an arbora without a sign-in gives to the person whose machine it runs on.
+fn own_secret(here: &Surroundings, base: &Url) -> Option<String> {
+    let port = is_here(base).then(|| base.port_or_known_default())??;
+    local_secret(here.access.as_deref()?, port)
+}
+
 fn kept(here: &Surroundings, base: &Url) -> Keeper {
-    let kept = |state: &PathBuf| Keeper::kept(state, base);
-    here.state.as_ref().and_then(kept).unwrap_or(Keeper::Nobody)
+    let kept = |state: &PathBuf| Keeper::kept(state, base, &here.client);
+    let kept = here.state.as_ref().and_then(kept);
+    kept.or_else(|| own_secret(here, base).map(Keeper::Given))
+        .unwrap_or(Keeper::Nobody)
 }
 
 fn access(endpoint: &str, here: &Surroundings) -> Result<Access, &'static str> {
@@ -46,7 +55,7 @@ pub async fn sign(endpoint: &str, wanted: SignIn) -> Result<(), String> {
     let state = here.state.as_deref();
     let state = state.ok_or("There is no home folder to keep the sign-in in")?;
     if wanted == SignIn::Out {
-        let known = sign_in::sign_out(endpoint, state)?;
+        let known = sign_in::sign_out(endpoint, &here.client, state)?;
         println!(
             "{}",
             if known {
@@ -101,7 +110,12 @@ pub async fn run(
     let mut desk = Desk::new(window, Some(access), wishes, themes);
     desk.has_screen = here.has_screen;
     desk.run(Errand::Bypass);
-    let shown = desk.show(news).await.map_err(str::to_owned);
+    let shown = if wanted.pipe {
+        crate::pipe::show(&mut desk, news).await
+    } else {
+        desk.show(news).await
+    };
+    let shown = shown.map_err(str::to_owned);
     let lost = desk.window.lost.take();
     // The connection ends with the last wish, and with it the turns of this window.
     drop(desk);

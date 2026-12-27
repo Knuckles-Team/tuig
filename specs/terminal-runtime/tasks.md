@@ -328,6 +328,11 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: The client must work for a day without a new sign-in while the provider allows it.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/sign_in.rs::a_person_signs_in_and_the_credential_is_renewed`.
+- [x] T294 [US1] TUIG-RUNTIME-R032.1 An arbora without a sign-in on this machine is reached at once.
+  - Files: `native/tuig/src/state_dir.rs`, `native/tuig/src/folder/command.rs`.
+  - Outcome: The person must work without naming a secret.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/src/state_dir.rs::tests::a_local_secret_counts_only_when_nobody_else_can_read_it`.
 - [ ] T208 [US1] TUIG-RUNTIME-R033 The text of the model is shown as rich text.
   - Files: `native/tuig/src/work/rich.rs`, `native/tuig/tests/rich_text.rs`.
   - Outcome: The person must tell the parts of an answer apart at one look.
@@ -413,4 +418,9 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: Each bound must hold in the release build.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/budget.rs::a_key_shows_in_time_with_a_long_conversation`.
+- [x] T293 [US1] TUIG-RUNTIME-R042 Another program can show the window.
+  - Files: `native/tuig/src/pipe.rs`, `native/tuig/src/work/told.rs`, `native/tuig/src/work/wished.rs`, `native/tuig/src/work/tree.rs`, `native/tuig/tests/pipe_window.rs`.
+  - Outcome: The other program must show and do what the window does, with no second way to a file or a command.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/pipe_window.rs::another_program_shows_a_conversation_and_answers_its_question`.
 - [x] T282 [US1] TUIG-RUNTIME-R028 Ship the repository development skill under `skills/tuig-development`.

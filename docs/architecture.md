@@ -74,6 +74,7 @@ The binary in `main.rs` declares these private modules.
 |---|---|
 | `cli` | Argument processing |
 | `desk` | Loop of the window: keys, news, frames, errands and signals |
+| `pipe` | The same window for another program: lines of JSON instead of a screen |
 | `headless` | Unary prompt and observation without a terminal |
 | `launch` | What the arguments and the environment ask of a start |
 | `local_runtime` | Explicit local ACP runtime launch |

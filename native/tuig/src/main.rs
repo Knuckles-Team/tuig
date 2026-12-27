@@ -14,6 +14,8 @@ mod local_runtime;
 mod local_terminal;
 #[cfg(unix)]
 mod local_work;
+#[cfg(unix)]
+mod pipe;
 mod presentation;
 #[cfg(unix)]
 mod remote_work;
@@ -28,6 +30,7 @@ Usage: tuig [FOLDER] [--prompt TEXT | --resume]
        tuig --local-runtime --local-model PROVIDER:MODEL [--workspace-root PATH] [--prompt TEXT]
        tuig --local-runtime --local-model PROVIDER:MODEL --headless --prompt TEXT
        tuig --one-shot < REQUEST.json
+       tuig --pipe [FOLDER] [--prompt TEXT | --resume]
        tuig --help
 
 With no arguments, tuig opens a conversation about the current folder at the running Arbora.
@@ -46,6 +49,8 @@ Options:
   --one-shot              Submit one governed tool task read as a JSON object from standard
                           input: operation, parameters, optional idempotency_key and
                           preapproval_ref. Prints its lifecycle and evidence.
+  --pipe                  Give the window to another program: its state as JSON lines on
+                          standard output, what the person does on standard input.
   --local-runtime         Spawn internal arbora-acp (POSIX) instead of a running Arbora.
   --local-model VALUE     Provider:model for explicit local runtime only.
   --workspace-root PATH   Directory the local session opens in (default: current directory).

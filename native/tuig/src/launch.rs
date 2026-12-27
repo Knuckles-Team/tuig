@@ -4,7 +4,10 @@ use std::path::PathBuf;
 use std::{env, ffi::OsString};
 use tuig_native::{ArboraClient, AuthMode, TaskSubmission};
 #[cfg(unix)]
-use tuig_native::{sign_in::CLIENT_ID, state_dir::state_dir};
+use tuig_native::{
+    sign_in::CLIENT_ID,
+    state_dir::{access_dir, state_dir},
+};
 
 use crate::cli;
 use crate::presentation::ThemeSelection;
@@ -195,6 +198,8 @@ pub struct Surroundings {
     pub client: String,
     /// The folder of the small files that the program keeps for itself.
     pub state: Option<PathBuf>,
+    /// The folder with the secret of an arbora without a sign-in on this machine.
+    pub access: Option<PathBuf>,
 }
 
 #[cfg(unix)]
@@ -214,6 +219,7 @@ pub fn surroundings() -> Surroundings {
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| CLIENT_ID.to_owned()),
         state: state_dir(named),
+        access: access_dir(named),
     }
 }
 

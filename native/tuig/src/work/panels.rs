@@ -27,7 +27,7 @@ pub fn question_height(asking: &Asking, area: Rect) -> u16 {
     wanted.min(area.height * 3 / 5)
 }
 
-fn question_words(asking: &Asking) -> String {
+pub fn question_words(asking: &Asking) -> String {
     let question = &asking.question;
     match (&question.step, &asking.detail) {
         (Step::Change { before, .. }, Detail::Change(change)) => {

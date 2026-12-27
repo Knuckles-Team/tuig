@@ -95,8 +95,8 @@ pub enum Keeper {
 
 impl Keeper {
     /// The kept sign-in for this arbora, when there is one.
-    pub fn kept(state: &Path, base: &Url) -> Option<Self> {
-        let file = file_of(state, base);
+    pub fn kept(state: &Path, base: &Url, id: &str) -> Option<Self> {
+        let file = file_of(state, base, id);
         let text = std::fs::read_to_string(&file).ok()?;
         Kept::parse(&text)?;
         Some(Self::at(file))
@@ -193,8 +193,9 @@ async fn lock(file: &Path) -> Option<std::fs::File> {
     None
 }
 
-fn file_of(state: &Path, base: &Url) -> PathBuf {
-    let name = text_digest(base.as_str()).replace("sha256:", "");
+/// One file for each arbora and each program, so that nobody renews what another one holds.
+fn file_of(state: &Path, base: &Url, id: &str) -> PathBuf {
+    let name = text_digest(&format!("{base}\0{id}")).replace("sha256:", "");
     state.join("sign-in").join(format!("{name}.json"))
 }
 
@@ -355,14 +356,14 @@ pub async fn sign_in(
     };
     kept.take(&answer)
         .ok_or("The identity provider gave no sign-in")?;
-    keep(&file_of(state, &base), &kept.text()).map_err(|_| "Cannot keep the sign-in")?;
+    keep(&file_of(state, &base, id), &kept.text()).map_err(|_| "Cannot keep the sign-in")?;
     Ok(())
 }
 
 /// Forget the sign-in for this arbora; whether there was one.
-pub fn sign_out(endpoint: &str, state: &Path) -> Result<bool, &'static str> {
+pub fn sign_out(endpoint: &str, id: &str, state: &Path) -> Result<bool, &'static str> {
     let base = address(endpoint)?;
-    match std::fs::remove_file(file_of(state, &base)) {
+    match std::fs::remove_file(file_of(state, &base, id)) {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
         Err(_) => Err("Cannot remove the sign-in"),
@@ -397,7 +398,7 @@ async fn code(listener: &TcpListener, state: &str) -> Result<String, String> {
                 answer(
                     &mut browser,
                     "200 OK",
-                    "You are signed in. Go back to the terminal.",
+                    "You are signed in. You can close this page.",
                 )
                 .await;
                 Ok(code)

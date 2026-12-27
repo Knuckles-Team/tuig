@@ -112,7 +112,7 @@ fn in_picker(window: &mut Window, key: KeyEvent) -> Vec<Deed> {
     picked_in(window, picked)
 }
 
-fn picked_in(window: &mut Window, picked: Picked) -> Vec<Deed> {
+pub(super) fn picked_in(window: &mut Window, picked: Picked) -> Vec<Deed> {
     match picked {
         Picked::Nothing => {}
         Picked::Delete(session) => return vec![Deed::Ask(Wish::Delete { session })],
@@ -224,7 +224,7 @@ fn answer_of(code: KeyCode, chosen: Option<Answer>) -> Option<Answer> {
     }
 }
 
-fn answered(talk: &mut Talk, answer: Answer) -> Vec<Deed> {
+pub(super) fn answered(talk: &mut Talk, answer: Answer) -> Vec<Deed> {
     let tab = talk.tab;
     let answered = talk.answer(answer, Instant::now());
     let wish = |(number, answer)| Wish::Answer {
@@ -270,7 +270,7 @@ fn typed(window: &mut Window, letter: char) {
     window.over = Some(Over::Pick(picker));
 }
 
-fn files(folder: &str) -> Picker {
+pub(super) fn files(folder: &str) -> Picker {
     let names = Place::new(Path::new(folder)).map(|place| find::files(&place));
     let names = names.unwrap_or_default().into_iter().take(MOST_FILES);
     let item = |name: String| Item {

@@ -74,6 +74,26 @@ impl Desk {
         }
     }
 
+    /// What comes back from the errands; there is one listener.
+    pub fn hears(&mut self) -> Result<mpsc::Receiver<Heard>, &'static str> {
+        self.hears.take().ok_or("The window was shown already")
+    }
+
+    pub async fn ask(&self, wish: Wish) {
+        let _ = self.wishes.send(wish).await;
+    }
+
+    /// Whether the connection ended because nobody is signed in.
+    pub fn needs_sign_in(&self) -> bool {
+        let words = self.access.as_ref().map(|access| access.sign_in_words());
+        words.is_some() && self.window.lost == words
+    }
+
+    /// The credential of the moment, for the program that shows this window.
+    pub async fn credential(&self) -> Option<String> {
+        self.access.as_ref()?.credential().await
+    }
+
     /// Show the window until the person leaves.
     pub async fn show(&mut self, news: mpsc::Receiver<News>) -> Result<(), &'static str> {
         if !std::io::stdout().is_terminal() || !std::io::stdin().is_terminal() {
@@ -100,7 +120,7 @@ impl Desk {
         terminal: &mut Screen,
     ) -> Result<(), &'static str> {
         let mut events = EventStream::new();
-        let mut hears = self.hears.take().ok_or("The window was shown already")?;
+        let mut hears = self.hears()?;
         let mut stopped = pin!(stopped()?);
         let mut connected = true;
         let mut due = Some(Instant::now());
@@ -146,7 +166,7 @@ impl Desk {
     }
 
     /// When arbora is asked about its bypass next; never while it is off.
-    fn next_look(&self) -> Option<Instant> {
+    pub fn next_look(&self) -> Option<Instant> {
         let on = self.window.mode.told.as_ref().is_some_and(|told| told.on);
         on.then(|| self.asked + LOOKING)
     }
@@ -187,9 +207,7 @@ impl Desk {
         for deed in deeds {
             match deed {
                 Deed::Quit => return true,
-                Deed::Ask(wish) => {
-                    let _ = self.wishes.send(wish).await;
-                }
+                Deed::Ask(wish) => self.ask(wish).await,
                 Deed::Run(errand) => self.run(errand),
                 Deed::Theme => {
                     self.window.said = format!("Colours: {}", self.themes.next());
@@ -233,7 +251,7 @@ impl Desk {
 }
 
 /// Ends when the system asks this program to end.
-fn stopped() -> Result<impl Future<Output = ()>, &'static str> {
+pub fn stopped() -> Result<impl Future<Output = ()>, &'static str> {
     let listen = |kind| signal(kind).map_err(|_| "Cannot listen for signals");
     let mut interrupt = listen(SignalKind::interrupt())?;
     let mut terminate = listen(SignalKind::terminate())?;
@@ -252,7 +270,7 @@ fn sooner(due: Option<Instant>) -> Instant {
     due.map_or(soon, |due| due.min(soon))
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     Clock::system().now_ms()
 }
 

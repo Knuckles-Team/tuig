@@ -76,6 +76,8 @@ pub struct Window {
     pub prompt: Option<String>,
     /// Go on with the newest conversation of the folder.
     pub resume: bool,
+    /// Another program shows the window.
+    pub pipe: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,15 +119,28 @@ pub fn window(args: &[OsString]) -> Result<Window, &'static str> {
     while let Some(arg) = args.next() {
         if arg == "--prompt" && window.prompt.is_none() {
             window.prompt = Some(first_message(args.next())?);
-        } else if arg == "--resume" && !window.resume {
-            window.resume = true;
-        } else if window.folder.is_none() && !arg.to_string_lossy().starts_with('-') {
-            window.folder = Some(known_folder(arg)?);
-        } else {
-            return Err("Unknown argument; tuig --help shows the known ones");
+        } else if !switched(&mut window, arg) {
+            window.folder = Some(only_folder(&window, arg)?);
         }
     }
     Ok(window)
+}
+
+/// Whether `arg` is a switch of the window that was not given before.
+fn switched(window: &mut Window, arg: &OsString) -> bool {
+    let switch = match arg.to_str() {
+        Some("--resume") => &mut window.resume,
+        Some("--pipe") => &mut window.pipe,
+        _ => return false,
+    };
+    !std::mem::replace(switch, true)
+}
+
+fn only_folder(window: &Window, arg: &OsString) -> Result<PathBuf, &'static str> {
+    if window.folder.is_some() || arg.to_string_lossy().starts_with('-') {
+        return Err("Unknown argument; tuig --help shows the known ones");
+    }
+    known_folder(arg)
 }
 
 fn first_message(text: Option<&OsString>) -> Result<String, &'static str> {
@@ -185,9 +200,11 @@ mod tests {
                 folder: Some(folder),
                 prompt: Some("--resume".to_owned()),
                 resume: false,
+                pipe: false,
             })
         );
         assert!(window(&args(&["--resume"])).unwrap().resume);
+        assert!(window(&args(&["--pipe"])).unwrap().pipe);
         for wrong in [
             vec!["--prompt"],
             vec!["--prompt", " "],

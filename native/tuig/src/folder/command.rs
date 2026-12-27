@@ -90,6 +90,8 @@ impl RunningCommand {
             .arg("-c")
             .arg(line)
             .current_dir(folder)
+            // The credential of the person is for this program and not for what the model runs.
+            .env_remove("AGENT_BEARER_TOKEN")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

@@ -99,7 +99,7 @@ async fn a_person_signs_in_and_the_credential_is_renewed() {
 
     let base = address(&arbora.url).unwrap();
     let http = client(&base, None).unwrap();
-    let keeper = Keeper::kept(&state_dir(), &base).expect("the sign-in is kept");
+    let keeper = Keeper::kept(&state_dir(), &base, CLIENT_ID).expect("the sign-in is kept");
     let Keeper::Kept { file, .. } = &keeper else {
         panic!("not kept")
     };
@@ -114,8 +114,8 @@ async fn a_person_signs_in_and_the_credential_is_renewed() {
     let sent = arbora.asked("POST", "/token");
     assert_eq!(sent.len(), 2, "one renewal for both");
     assert!(sent[1].body.contains("refresh_token=r1"));
-    assert_eq!(sign_out(&arbora.url, &state_dir()), Ok(true));
-    assert_eq!(sign_out(&arbora.url, &state_dir()), Ok(false));
+    assert_eq!(sign_out(&arbora.url, CLIENT_ID, &state_dir()), Ok(true));
+    assert_eq!(sign_out(&arbora.url, CLIENT_ID, &state_dir()), Ok(false));
 }
 
 // spec: TUIG-RUNTIME-R032
@@ -128,14 +128,14 @@ async fn a_renewal_that_is_refused_asks_for_a_new_sign_in() {
     signed(&arbora, good).await.0.unwrap();
     let base = address(&arbora.url).unwrap();
     let http = client(&base, None).unwrap();
-    let keeper = Keeper::kept(&state_dir(), &base).unwrap();
+    let keeper = Keeper::kept(&state_dir(), &base, CLIENT_ID).unwrap();
     // A provider that is away for a moment takes nothing from a sign-in that still counts.
     arbora.page("/token", 503, json!({}));
     assert_eq!(keeper.bearer(&http).await, Ok(Some("a1".to_owned())));
     arbora.page("/token", 400, json!({"error": "invalid_grant"}));
     let why = keeper.bearer(&http).await.unwrap_err();
     assert!(why.contains("tuig --sign-in"), "{why}");
-    sign_out(&arbora.url, &state_dir()).unwrap();
+    sign_out(&arbora.url, CLIENT_ID, &state_dir()).unwrap();
 }
 
 // spec: TUIG-RUNTIME-R032
@@ -161,5 +161,5 @@ async fn an_answer_with_another_state_is_refused() {
         arbora.asked("POST", "/token").is_empty(),
         "no code was used"
     );
-    assert!(Keeper::kept(&state_dir(), &address(&arbora.url).unwrap()).is_none());
+    assert!(Keeper::kept(&state_dir(), &address(&arbora.url).unwrap(), CLIENT_ID).is_none());
 }

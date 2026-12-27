@@ -48,6 +48,19 @@ impl Rows {
         self.known.clear();
     }
 
+    /// The entries that changed since this was asked last, and whether all of them did.
+    /// It is for a window without rows, so a height says only that the entry is known.
+    pub fn told(&mut self, count: usize) -> Option<(bool, Vec<usize>)> {
+        let whole = self.known.is_empty();
+        self.known.resize_with(count, || None);
+        let is_new = |at: &usize| self.known[*at].is_none();
+        let fresh: Vec<usize> = (0..count).filter(is_new).collect();
+        for known in &mut self.known {
+            known.get_or_insert_with(Row::default);
+        }
+        (whole || !fresh.is_empty()).then_some((whole, fresh))
+    }
+
     // contract: TUIG-RUNTIME-R041.1
     /// `height` rows that end `above_end` rows before the end.
     pub fn view(
@@ -123,11 +136,17 @@ pub fn family(entries: &[Entry], at: usize) -> std::ops::Range<usize> {
     first..end
 }
 
+/// Whether the group is a program with one step, of which only the step is shown.
+pub fn lone(entries: &[Entry], group: &std::ops::Range<usize>) -> bool {
+    let first = &entries[group.start];
+    group.len() == 2
+        && matches!(first, Entry::Tool(tool) if tool.program && tool.details.is_empty())
+}
+
 /// The rows of the entry `at`. Of a program with one step only the step is shown.
 fn lines_at(entries: &[Entry], at: usize, width: usize, look: &Look) -> Vec<Line<'static>> {
     let group = family(entries, at);
-    let lone = group.len() == 2
-        && matches!(&entries[group.start], Entry::Tool(tool) if tool.program && tool.details.is_empty());
+    let lone = lone(entries, &group);
     match (&entries[at], lone) {
         (Entry::Tool(_), true) if at == group.start => Vec::new(),
         (Entry::Tool(tool), true) => {

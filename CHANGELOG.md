@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`tuig --pipe`** gives the window to another program as lines of JSON.
+- An Arbora without sign-in on the same machine is reached without naming its secret.
+
+### Fixed
+- A command of the agent no longer finds the credential of the client in its environment.
+
 ### Changed
 - **`tuig` opens one window for work in a folder** through a running Arbora. It has tabs, rich text, diffs, questions with a mouse and a keyboard, earlier conversations, model choice, a sign-in with the browser and the bypass of approvals. A broken connection is made again and nothing is sent twice.
 - `--observe-task`, `--continue` and `AGENT_TASK_ID` print without a window.
