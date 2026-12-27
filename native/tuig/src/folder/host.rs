@@ -4,10 +4,10 @@
 //! spent by it. A step that comes without its yes is asked about here, so a server can not
 //! leave the question out.
 use super::command::{Exit, RunningCommand};
-use super::find;
 use super::place::{Place, Refused};
 use super::question::{Answer, Question};
 use super::steps::Step;
+use super::{danger, find};
 use crate::coding_approval::{ApprovalRequest, Capability, Choice, CodingApprovalState};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
@@ -31,8 +31,10 @@ pub enum Act {
 }
 
 enum Origin {
-    /// The server asks before a step.
+    /// The server asks before a step in the folder.
     Permission,
+    /// The server asks about a call that leaves the folder; nothing is done here.
+    Call,
     /// The step came without a question; it runs on a yes, with these parameters.
     Effect(Value),
 }
@@ -49,6 +51,8 @@ pub struct Host {
     state: CodingApprovalState,
     granted: Vec<Step>,
     edits_allowed: bool,
+    /// The person of this window lets the mode of arbora answer for them.
+    bypass: bool,
     asked: VecDeque<Asked>,
     commands: BTreeMap<String, RunningCommand>,
     numbers: u64,
@@ -75,6 +79,7 @@ impl Host {
             state,
             granted: Vec::new(),
             edits_allowed: false,
+            bypass: false,
             asked: VecDeque::new(),
             commands: BTreeMap::new(),
             numbers: 0,
@@ -89,6 +94,23 @@ impl Host {
     /// Take the yes for the session back.
     pub fn ask_again(&mut self) {
         self.edits_allowed = false;
+    }
+
+    /// Whether a step that arbora marks as answered by its mode runs without a question here.
+    pub fn accept_bypass(&mut self, accepted: bool) {
+        self.bypass = accepted;
+    }
+
+    /// The connection is gone, and with it every question; whether one was open.
+    ///
+    /// Arbora asks again over the next connection. A yes that it has already stays with its step.
+    pub fn detached(&mut self) -> bool {
+        if let Some(preview) = self.state.preview() {
+            let _ = self.state.decide(&preview, Choice::Deny, PERSON);
+        }
+        let asked = !self.asked.is_empty();
+        self.asked.clear();
+        asked
     }
 
     /// The decisions of this conversation: names only, no file text.
@@ -111,10 +133,7 @@ impl Host {
             "session/request_permission" => return self.permission(id, params),
             "fs/write_text_file" => return self.effect(id, Step::change(&place, params)?, params),
             "terminal/create" => return self.effect(id, Step::command(&place, params)?, params),
-            "fs/read_text_file" => {
-                let result = read(&place, params)?;
-                Act::Send(answered(id, Ok(result)))
-            }
+            "fs/read_text_file" => return self.reading(id, params),
             "_fs/list_files" => {
                 let path = text("path");
                 let work = move || find::list(&place, &path).map(|text| json!({"content": text}));
@@ -157,7 +176,44 @@ impl Host {
         }
     }
 
+    /// Read a file. One with secrets needs its own yes, also when only a link leads there.
+    fn reading(&mut self, id: &Value, params: &Value) -> Result<Vec<Act>, Refused> {
+        let named = params["path"].as_str().ok_or(Refused::NotGranted)?;
+        let target = self.place.target(named)?;
+        let secret = danger::holds_secrets(&self.place.name(&target));
+        let step = Step::Read { target };
+        let known = self.bypass && danger::holds_secrets(named);
+        if !secret || known || self.take_yes(&step) {
+            return Ok(vec![Act::Send(answered(id, read(&self.place, params)))]);
+        }
+        let question = self.question(step, false);
+        self.ask(question, Origin::Effect(params.clone()), id)
+    }
+
+    /// Spend the yes that the person gave for exactly this step.
+    fn take_yes(&mut self, step: &Step) -> bool {
+        let at = self.granted.iter().position(|yes| step.is_what_was(yes));
+        at.map(|at| self.granted.remove(at)).is_some()
+    }
+
+    /// A question about a call that leaves the folder; arbora does it or leaves it.
+    fn leaving(&mut self, id: &Value, params: &Value) -> Result<Vec<Act>, Refused> {
+        let (call, about) = (&params["toolCall"], &params["_meta"]["arbora"]);
+        let wider = params["options"].as_array().into_iter().flatten();
+        let mut wider = wider.filter(|option| option["kind"] == "allow_always");
+        let scope = wider.next().and_then(|option| option["name"].as_str());
+        let mut question = self.question(Step::call(call)?, false);
+        question.scope = scope.map(|name| name.trim_start_matches("Yes, ").to_owned());
+        question.money = about["money"] == true;
+        question.dangers = said_dangers(about);
+        self.ask(question, Origin::Call, id)
+    }
+
     fn permission(&mut self, id: &Value, params: &Value) -> Result<Vec<Act>, Refused> {
+        let kind = params["_meta"]["arbora"]["kind"].as_str();
+        if matches!(kind, Some("connector" | "outgoing")) {
+            return self.leaving(id, params);
+        }
         let call = &params["toolCall"];
         let step = Step::asked(&self.place, call)?;
         if self.edits_allowed && step.can_stand(&self.place) {
@@ -170,14 +226,9 @@ impl Host {
         };
         let mut question = self.question(step, offered("allow_always"));
         question.call = call["toolCallId"].as_str().map(str::to_owned);
-        for said in params["_meta"]["arbora"]["dangers"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            let said = said.as_str().unwrap_or_default();
-            if !said.is_empty() && !question.dangers.iter().any(|known| known == said) {
-                question.dangers.push(said.to_owned());
+        for said in said_dangers(&params["_meta"]["arbora"]) {
+            if !question.dangers.contains(&said) {
+                question.dangers.push(said);
             }
         }
         self.ask(question, Origin::Permission, id)
@@ -191,7 +242,8 @@ impl Host {
             let seen = self.granted.remove(at);
             return Ok(vec![self.done(id, &seen, params)]);
         }
-        if self.edits_allowed && step.can_stand(&self.place) {
+        let by_mode = self.bypass && params["_meta"]["arbora"]["bypass"] == true;
+        if by_mode || (self.edits_allowed && step.can_stand(&self.place)) {
             return Ok(vec![self.done(id, &step, params)]);
         }
         let question = self.question(step, true);
@@ -203,6 +255,8 @@ impl Host {
         let result = match step {
             Step::Change { .. } => step.change_in(&self.place).map(|()| Value::Null),
             Step::Run { .. } => self.started(step, params),
+            Step::Read { .. } => read(&self.place, params),
+            Step::Call { .. } => Err(Refused::NotGranted),
         };
         Act::Send(answered(id, result))
     }
@@ -229,6 +283,8 @@ impl Host {
         let place = match &step {
             Step::Change { target, .. } => self.place.name(target),
             Step::Run { folder, .. } => self.place.name(folder),
+            Step::Read { target } => self.place.name(target),
+            Step::Call { name, .. } => name.clone(),
         };
         Question {
             number: self.numbers,
@@ -237,6 +293,7 @@ impl Host {
             place,
             scope,
             call: None,
+            money: false,
         }
     }
 
@@ -291,7 +348,8 @@ impl Host {
         let Some(asked) = self.asked.pop_front() else {
             return Vec::new();
         };
-        self.edits_allowed |= answer == Answer::Session;
+        let here = !matches!(asked.origin, Origin::Call);
+        self.edits_allowed |= here && answer == Answer::Session;
         let mut acts = vec![self.settled(asked, answer)];
         acts.extend(self.show_next());
         acts
@@ -300,15 +358,13 @@ impl Host {
     fn settled(&mut self, asked: Asked, answer: Answer) -> Act {
         let (id, step) = (asked.reply_to, asked.question.step);
         match (asked.origin, answer) {
-            (Origin::Permission, Answer::No) => Act::Send(answered(&id, Ok(chosen("reject")))),
+            (Origin::Permission | Origin::Call, Answer::No) => {
+                Act::Send(answered(&id, Ok(chosen("reject"))))
+            }
+            (Origin::Call, yes) => Act::Send(answered(&id, Ok(chosen(option_of(yes))))),
             (Origin::Permission, yes) => {
                 self.granted.push(step);
-                let option = if yes == Answer::Session {
-                    "allow_always"
-                } else {
-                    "allow_once"
-                };
-                Act::Send(answered(&id, Ok(chosen(option))))
+                Act::Send(answered(&id, Ok(chosen(option_of(yes)))))
             }
             (Origin::Effect(_), Answer::No) => Act::Send(answered(&id, Err(Refused::Denied))),
             (Origin::Effect(params), _) => self.done(&id, &step, &params),
@@ -326,13 +382,31 @@ impl Host {
                 let _ = self.state.decide(&preview, Choice::Deny, PERSON);
             }
             let result = match asked.origin {
-                Origin::Permission => Ok(closed.clone()),
+                Origin::Permission | Origin::Call => Ok(closed.clone()),
                 Origin::Effect(_) => Err(Refused::Denied),
             };
             acts.push(Act::Send(answered(&asked.reply_to, result)));
         }
         acts
     }
+}
+
+fn option_of(yes: Answer) -> &'static str {
+    match yes {
+        Answer::No => "reject",
+        Answer::Once => "allow_once",
+        Answer::Session => "allow_always",
+    }
+}
+
+/// What the server says that the person should look at.
+fn said_dangers(about: &Value) -> Vec<String> {
+    let listed = about["dangers"].as_array().into_iter().flatten();
+    let why = std::iter::once(&about["why"]);
+    let said = listed.chain(why).filter_map(Value::as_str);
+    said.filter(|text| !text.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 fn chosen(option: &str) -> Value {

@@ -226,6 +226,9 @@ fn question_words(asking: &Asking) -> String {
             let (added, removed) = (change.added, change.removed);
             format!("{what} {}?  +{added} -{removed}", question.place)
         }
+        (Step::Read { .. }, _) => format!("Give {} to the model?", question.place),
+        (Step::Call { .. }, _) if question.money => format!("Pay with {}?", question.place),
+        (Step::Call { .. }, _) => format!("Send this call to {}?", question.place),
         _ if question.place.is_empty() => "Run this command in the folder?".to_owned(),
         _ => format!("Run this command in {}?", question.place),
     }
@@ -372,6 +375,7 @@ fn footer(frame: &mut Frame, area: Rect, talk: &Talk, look: &Look) {
         Phase::Ready => "ready",
         Phase::Running => "works",
         Phase::Stopping => "stops",
+        Phase::Away => "makes the connection again",
         Phase::Closed => "closed",
     };
     let keys = match talk.phase {

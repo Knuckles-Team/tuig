@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
+use tuig_native::door::carrier::Carrier;
 use tuig_native::door::client::{Ending, News, Wish, run};
 use tuig_native::door::updates::Update;
 use tuig_native::folder::question::{Answer, Question};
@@ -33,6 +34,7 @@ fn question(scope: Option<&str>) -> News {
         dangers: vec![],
         scope: scope.map(str::to_owned),
         call: None,
+        money: false,
     };
     News::Question { tab: 1, question }
 }
@@ -209,7 +211,7 @@ fn connected() -> (Peer, mpsc::Sender<Wish>, mpsc::Receiver<News>) {
     let (reader, writer) = tokio::io::split(here);
     let (wishes, wished) = mpsc::channel(16);
     let (told, news) = mpsc::channel(16);
-    tokio::spawn(run(reader, writer, wished, told));
+    tokio::spawn(run(Carrier::pipe(reader, writer), wished, told));
     let (source, sink) = tokio::io::split(there);
     let lines = BufReader::new(source).lines();
     (Peer { lines, sink }, wishes, news)
@@ -440,9 +442,12 @@ async fn an_answer_to_nothing_ends_the_connection_and_sends_nothing_again() {
     peer.put(json!({"jsonrpc": "2.0", "id": 999, "result": {"stopReason": "end_turn"}}))
         .await;
     let why = "Arbora answered a request that was not made";
-    assert_eq!(news.recv().await, Some(News::Lost(why)));
-    let mut talk = talk([News::Lost(why)]);
-    assert_eq!((talk.lost, talk.say("again".into())), (Some(why), None));
+    assert_eq!(news.recv().await, Some(News::Lost(why.to_owned())));
+    let mut talk = talk([News::Lost(why.to_owned())]);
+    assert_eq!(
+        (talk.lost.clone(), talk.say("again".into())),
+        (Some(why.to_owned()), None)
+    );
     assert_eq!(peer.get().await["method"], "session/cancel");
     assert_eq!(peer.get().await["method"], "session/close");
 }

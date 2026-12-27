@@ -1,7 +1,7 @@
-//! The connection to Arbora for work in a folder (TUIG-RUNTIME-R011.15).
-//!
-//! One connection carries every open conversation. Arbora decides and runs; this side shows
-//! what happens and does the steps in the folder of the person.
+//! The connection to an Arbora that works in the person's folder (TUIG-RUNTIME-R011.15, R029).
+pub mod access;
+pub mod carrier;
 pub mod client;
+pub mod news;
 pub mod updates;
 pub mod wire;

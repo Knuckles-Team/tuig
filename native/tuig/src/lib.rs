@@ -23,6 +23,10 @@ pub mod recovery;
 pub mod run_inspector;
 pub mod run_inspector_client;
 pub mod served_command;
+#[cfg(unix)]
+pub mod sign_in;
+#[cfg(unix)]
+pub mod state_dir;
 pub mod task_history;
 pub mod task_output;
 pub mod task_stream;

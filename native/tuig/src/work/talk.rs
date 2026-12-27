@@ -1,7 +1,7 @@
 //! One conversation as the screen knows it.
 use super::diff::{Change, visible};
 use super::draft::Draft;
-use crate::door::client::{Ending, News};
+use crate::door::news::{Ending, Loaded, News};
 use crate::door::updates::{Shown, ToolKind, ToolNews, ToolState, Update};
 use crate::door::wire::Refusal;
 use crate::folder::question::{Answer, Question};
@@ -93,6 +93,10 @@ impl Asking {
                 Detail::Change(Change::between(before.as_deref().unwrap_or(""), after))
             }
             Step::Run { line, .. } => Detail::Text(visible(line)),
+            Step::Read { target } => Detail::Text(visible(&target.to_string_lossy())),
+            Step::Call { whole, .. } => {
+                Detail::Text(whole.lines().map(visible).collect::<Vec<_>>().join("\n"))
+            }
         };
         Self {
             question,
@@ -125,6 +129,8 @@ pub enum Phase {
     Running,
     /// The person stopped the turn, and Arbora has not confirmed it yet.
     Stopping,
+    /// The connection is made again; nothing is lost.
+    Away,
     /// The connection or the conversation is over.
     Closed,
 }
@@ -146,7 +152,13 @@ pub struct Talk {
     /// Lines between the end of the conversation and the view; zero follows the end.
     pub above_end: usize,
     /// Why the connection is over, when it broke.
-    pub lost: Option<&'static str>,
+    pub lost: Option<String>,
+    /// Why the connection is away, while it is.
+    pub away: Option<String>,
+    /// What went on when the connection broke.
+    before: Phase,
+    /// The message of the running turn, until arbora has it for sure.
+    sent: Option<String>,
     /// Bytes that came in since the conversation was last measured.
     grown: usize,
 }
@@ -178,13 +190,30 @@ impl Talk {
             News::Question { question, .. } => self.ask(question),
             News::EditsAllowed { allowed, .. } => self.edits_allowed = allowed,
             News::Ended { ending, .. } => self.ended(ending),
-            News::Lost(why) => {
-                self.lost = Some(why);
-                self.asking = None;
-                self.at_question = false;
-                self.phase = Phase::Closed;
-                self.note(why, true);
+            News::Reloading { .. } => self.reload(),
+            News::Loaded { loaded, .. } => self.loaded(&loaded),
+            News::QuestionGone { .. } => self.no_question(),
+            News::Away(why) => {
+                self.no_question();
+                if self.away.replace(why).is_none() && self.phase != Phase::Closed {
+                    self.before = self.phase;
+                    self.phase = Phase::Away;
+                }
             }
+            News::Connected => {
+                self.away = None;
+                if self.phase == Phase::Away {
+                    self.phase = self.before;
+                }
+            }
+            News::Lost(why) => {
+                self.no_question();
+                self.phase = Phase::Closed;
+                self.away = None;
+                self.note(why.clone(), true);
+                self.lost = Some(why);
+            }
+            News::Listed(_) | News::Deleted { .. } => {}
         }
         self.next_message()
     }
@@ -203,7 +232,65 @@ impl Talk {
         let text = self.queued.remove(0);
         self.entries.push(Entry::Person(terminal_text(&text)));
         self.phase = Phase::Running;
+        self.sent = Some(text.clone());
         Some(text)
+    }
+
+    fn no_question(&mut self) {
+        self.asking = None;
+        self.at_question = false;
+    }
+
+    /// The conversation comes again from its start.
+    fn reload(&mut self) {
+        self.no_question();
+        self.entries.clear();
+        self.phase = Phase::Opening;
+    }
+
+    fn loaded(&mut self, loaded: &Loaded) {
+        if loaded.left_out > 0 {
+            let text = format!("{} earlier turns are not shown.", loaded.left_out);
+            self.entries.insert(0, Entry::Note { text, bad: false });
+        }
+        for kind in &loaded.unknown {
+            let words = match kind.as_str() {
+                "write" => "a change of a file",
+                "command" => "a command",
+                "call" => "a call to another system",
+                _ => "a step",
+            };
+            self.note(
+                format!("Nobody knows whether {words} happened when the connection broke. Look before you repeat it."),
+                true,
+            );
+        }
+        self.phase = if loaded.running {
+            Phase::Running
+        } else {
+            Phase::Ready
+        };
+        if !loaded.running
+            && let Some(sent) = self.sent.take()
+        {
+            self.give_back(sent);
+        }
+    }
+
+    /// A message that never arrived goes back into the box; it is not sent twice by itself.
+    fn give_back(&mut self, sent: String) {
+        let shown = terminal_text(&sent);
+        let arrived = self
+            .entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::Person(text) if text.trim() == shown.trim()));
+        if !arrived && self.draft.text().is_empty() {
+            self.draft.insert(&sent);
+            self.note(
+                "Your last message did not arrive. It is in the box again.",
+                true,
+            );
+        }
     }
 
     fn ask(&mut self, question: Question) {
@@ -317,8 +404,8 @@ impl Talk {
 
     fn ended(&mut self, ending: Ending) {
         self.phase = Phase::Ready;
-        self.asking = None;
-        self.at_question = false;
+        self.sent = None;
+        self.no_question();
         for entry in &mut self.entries {
             if let Entry::Tool(tool) = entry
                 && matches!(tool.state, ToolState::Running | ToolState::Pending)

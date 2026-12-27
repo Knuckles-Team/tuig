@@ -740,7 +740,7 @@ async fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            report_error(error);
+            report_error(&error);
             ExitCode::FAILURE
         }
     }
@@ -790,7 +790,7 @@ fn theme_selection() -> ThemeSelection {
 
 /// Run the local coding session, attached to the caller's workstream when
 /// `AGENT_WORKSTREAM` is set and `AGENT_URL` names an Arbora. A refused or unserved attach never blocks it.
-async fn run_local(mut local: local_runtime::Options) -> Result<(), &'static str> {
+async fn run_local(mut local: local_runtime::Options) -> Result<(), String> {
     let credential = caller_credential().ok();
     let client = env::var_os("AGENT_WORKSTREAM")
         .filter(|_| !local.headless)
@@ -818,22 +818,22 @@ async fn run_local(mut local: local_runtime::Options) -> Result<(), &'static str
     result
 }
 
-async fn launch_app(args: Vec<OsString>) -> Result<(), &'static str> {
+async fn launch_app(args: Vec<OsString>) -> Result<(), String> {
     if let Some(local) = local_runtime::options(&args)? {
         if env::var_os("AGENT_TASK_ID").is_some() {
-            return Err("Local runtime cannot be combined with AGENT_TASK_ID");
+            return Err("Local runtime cannot be combined with AGENT_TASK_ID".to_owned());
         }
         return run_local(local).await;
     }
     let endpoint = env::var("AGENT_URL").unwrap_or_else(|_| "http://localhost:8000".to_owned());
     if cli::one_shot(&args)? {
-        return run_one_shot(&endpoint).await;
+        return Ok(run_one_shot(&endpoint).await?);
     }
     let (headless, args) = cli::arguments(&args)?;
     let (token, auth_mode) = caller_credential()?;
     let (observe, task_id, submission) = launch_targets(&args, token.is_some(), auth_mode)?;
     let client = remote_client(&endpoint, token.as_deref(), auth_mode)?;
-    launch(
+    Ok(launch(
         client,
         headless,
         observe,
@@ -841,7 +841,7 @@ async fn launch_app(args: Vec<OsString>) -> Result<(), &'static str> {
         submission,
         theme_selection(),
     )
-    .await
+    .await?)
 }
 
 fn report_error(error: &str) {

@@ -1,5 +1,6 @@
 //! Bounded newline-framed JSON-RPC, both directions.
 use serde_json::{Value, json};
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
 /// One frame can carry the old and the new text of a large file.
@@ -31,10 +32,22 @@ pub struct Refusal {
     pub reason: Option<String>,
     pub setting: Option<String>,
     pub cause: Option<String>,
+    /// How long to wait before the same is asked again, when that can help.
+    pub wait: Option<Duration>,
+    /// What waits for the person instead of being done: the plan of the call.
+    pub plan: Option<Value>,
 }
 
 impl Refusal {
-    fn parse(error: &Value) -> Self {
+    /// A refusal in the words of this program.
+    pub fn said(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            ..Self::default()
+        }
+    }
+
+    pub fn parse(error: &Value) -> Self {
         let said = |key: &str| error["data"][key].as_str().map(str::to_owned);
         Self {
             code: error["code"].as_i64().unwrap_or_default(),
@@ -42,6 +55,8 @@ impl Refusal {
             reason: said("reason"),
             setting: said("setting"),
             cause: said("cause"),
+            wait: None,
+            plan: None,
         }
     }
 }

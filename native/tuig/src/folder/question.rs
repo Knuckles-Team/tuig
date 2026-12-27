@@ -12,6 +12,8 @@ pub struct Question {
     pub scope: Option<String>,
     /// The tool call that asks, when it is shown already.
     pub call: Option<String>,
+    /// The call pays for something.
+    pub money: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

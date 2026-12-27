@@ -151,8 +151,8 @@ impl Drop for Output {
 }
 
 #[cfg(not(unix))]
-pub async fn run(_options: Options, _themes: ThemeSelection) -> Result<(), &'static str> {
-    Err("Local ACP runtime currently requires a POSIX host")
+pub async fn run(_options: Options, _themes: ThemeSelection) -> Result<(), String> {
+    Err("Local ACP runtime currently requires a POSIX host".to_owned())
 }
 
 #[cfg(unix)]
@@ -175,7 +175,7 @@ fn backend_executable() -> Result<PathBuf, &'static str> {
 
 // contract: TUIG-RUNTIME-R011.14
 #[cfg(unix)]
-pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'static str> {
+pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), String> {
     if !options.headless {
         return crate::local_work::run(options, themes).await;
     }
@@ -199,7 +199,7 @@ pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'stati
             Err(error)
         }
     };
-    finish_backend(client, &mut child, turn).await
+    Ok(finish_backend(client, &mut child, turn).await?)
 }
 
 #[cfg(unix)]

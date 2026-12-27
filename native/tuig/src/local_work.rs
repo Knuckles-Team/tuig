@@ -7,6 +7,7 @@ use futures_util::StreamExt;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
+use tuig_native::door::carrier::Carrier;
 use tuig_native::door::client::{News, Wish, run as serve};
 use tuig_native::work::input::{Deed, event};
 use tuig_native::work::look::Look;
@@ -34,13 +35,13 @@ struct Work {
 }
 
 // contract: TUIG-RUNTIME-R011.17
-pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'static str> {
+pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), String> {
     let (mut child, cwd) = spawn_process(&options.model, options.root.as_deref())?;
     let stdout = child.stdout.take().ok_or("Missing ACP output pipe")?;
     let stdin = child.stdin.take().ok_or("Missing ACP input pipe")?;
     let (wishes, wished) = mpsc::channel(16);
     let (told, news) = mpsc::channel(256);
-    let connection = tokio::spawn(serve(stdout, stdin, wished, told));
+    let connection = tokio::spawn(serve(Carrier::pipe(stdout, stdin), wished, told));
     let mut work = Work {
         talk: Talk::new(cwd.as_str()),
         places: Places::default(),
@@ -54,8 +55,8 @@ pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'stati
     work.talk.queued.extend(options.prompt);
     let folder = cwd.into();
     let _ = work.wishes.send(Wish::Open { tab: TAB, folder }).await;
-    let shown = show(&mut work, news).await;
-    let shown = shown.and(work.talk.lost.map_or(Ok(()), Err));
+    let shown = show(&mut work, news).await.map_err(str::to_owned);
+    let shown = shown.and(work.talk.lost.take().map_or(Ok(()), Err));
     // The connection ends with the last wish, and the backend with the connection.
     drop(work);
     let ending = connection.abort_handle();
@@ -64,12 +65,12 @@ pub async fn run(options: Options, themes: ThemeSelection) -> Result<(), &'stati
     }
     match timeout(LEAVING, child.wait()).await {
         Ok(Ok(status)) if !status.success() => {
-            shown.and(Err("Owned ACP backend did not exit successfully"))
+            shown.and(Err("Owned ACP backend did not exit successfully".to_owned()))
         }
         Ok(Ok(_)) => shown,
         _ => {
             let killed = child.kill().await;
-            shown.and(killed.map_err(|_| "Cannot stop owned ACP backend"))
+            shown.and(killed.map_err(|_| "Cannot stop owned ACP backend".to_owned()))
         }
     }
 }

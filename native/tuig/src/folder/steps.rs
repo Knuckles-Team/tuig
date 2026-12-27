@@ -20,6 +20,15 @@ pub enum Step {
         line: String,
         folder: PathBuf,
     },
+    /// A file that holds secrets goes to the model.
+    Read {
+        target: PathBuf,
+    },
+    /// A call that leaves the folder, exactly as it would leave.
+    Call {
+        name: String,
+        whole: String,
+    },
 }
 
 impl Step {
@@ -32,8 +41,21 @@ impl Step {
                 before: old,
                 after: new,
             }),
+            Some(Shown::Text(path)) if call["kind"] == "read" => Ok(Self::Read {
+                target: place.target(&path)?,
+            }),
             _ => Self::command(place, &call["rawInput"]),
         }
+    }
+
+    /// The call of a connector or of arbora that a question is about.
+    pub fn call(call: &Value) -> Result<Self, Refused> {
+        let shown = Shown::list(&call["content"]).unwrap_or_default();
+        let Some(Shown::Text(whole)) = shown.into_iter().next() else {
+            return Err(Refused::NotGranted);
+        };
+        let name = call["title"].as_str().unwrap_or("a call").to_owned();
+        Ok(Self::Call { name, whole })
     }
 
     /// The command of `terminal/create`, or of a question about one.
@@ -84,6 +106,8 @@ impl Step {
         match self {
             Self::Change { target, .. } => danger::of_change(&place.name(target)),
             Self::Run { line, .. } => danger::of_command(line, place.root()),
+            Self::Read { .. } => vec![danger::READS_SECRETS.to_owned()],
+            Self::Call { .. } => Vec::new(),
         }
     }
 
@@ -99,14 +123,14 @@ impl Step {
                 before,
                 after,
             } => place.replace(target, before.as_deref(), after),
-            Self::Run { .. } => Err(Refused::NotGranted),
+            _ => Err(Refused::NotGranted),
         }
     }
 
     pub fn start(&self, limit: usize) -> Result<command::RunningCommand, Refused> {
         match self {
             Self::Run { line, folder } => command::RunningCommand::start(line, folder, limit),
-            Self::Change { .. } => Err(Refused::NotGranted),
+            _ => Err(Refused::NotGranted),
         }
     }
 
@@ -128,6 +152,18 @@ impl Step {
                 danger: self.dangers(place).join(", "),
                 command_digest: text_digest(&format!("{line}\0{}", folder.display())),
             },
+            Self::Read { target } => self.as_named("read", &target.to_string_lossy(), place),
+            Self::Call { name, whole } => self.as_named(name, whole, place),
+        }
+    }
+
+    /// A step without a change and without a command line, for the record of the decisions.
+    fn as_named(&self, name: &str, whole: &str, place: &Place) -> RequestContent {
+        RequestContent::Command {
+            command: format!("{name} {whole}"),
+            working_directory: place.root().to_string_lossy().into_owned(),
+            danger: self.dangers(place).join(", "),
+            command_digest: text_digest(whole),
         }
     }
 }
