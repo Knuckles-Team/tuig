@@ -170,4 +170,4 @@ R012.7 through R012.9 add separate, capability-gated child messaging and complet
 Existing public-summary and tool-fold acceptance remains unchanged.
 A graph selection supplies no execution authority and does not change the active chat target.
 Arbora owns served identity, authorization and control bindings; Meristem owns run mechanics.
-The terminal must not schedule agents, reconstruct lineage or expose private reasoning.
+The terminal must not schedule agents or reconstruct lineage. It shows the thinking of a model as arbora sends it to the owner of the run: folded, for display only, never stored here and never sent back.
