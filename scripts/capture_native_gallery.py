@@ -6,22 +6,42 @@ import json
 import os
 import re
 import sys
-import threading
+import tempfile
 from html import escape
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tests.test_native_public_details_pty import NativeTerminal
+from tests.native_terminal import NativeTerminal, StandInArbora, window
 
-ANSWER = (
-    "Synthetic demo: compare two options, then join their results.\n"
-    "The answer stays visible while public details are folded.\n"
-    "No live provider or backend is connected."
-)
+GROUND, TEXT = "#121c17", "#f1f5eb"
+ANSWER = """## The empty cart
+
+`total` divides by the number of items, so an **empty cart** fails:
+
+```python
+def total(cart):
+    prices = [item.price for item in cart]  # all of them
+    return sum(prices) / len(cart)
+```
+
+| Cart | Now | Wanted |
+|------|-----|--------|
+| empty | error | 0 |
+| 2 items | mean | sum |
+
+1. Return the sum.
+2. Add a test for the empty cart.
+"""
+MODELS = {
+    "models": [
+        {"id": "quick", "display_name": "The quick one", "provider": "local", "default": True},
+        {"id": "deep", "display_name": "The deep one", "provider": "local", "default": False},
+    ],
+    "next_cursor": None,
+}
 
 
 def cell_color(value: str, default: str) -> str:
@@ -44,14 +64,14 @@ def terminal_svg(screen, title: str) -> str:
         '<g font-family="DejaVu Sans Mono, monospace" font-size="15">',
     ]
     background = screen.buffer[0][0].bg
-    background = cell_color(background, "#1a1b26")
+    background = cell_color(background, GROUND)
     parts.append(f'<rect width="{width}" height="{height}" fill="{background}"/>')
     glyphs = []
     for row in range(screen.lines):
         for column in range(screen.columns):
             cell = screen.buffer[row][column]
-            fg = cell_color(cell.fg, "#c0caf5")
-            bg = cell_color(cell.bg, "#1a1b26")
+            fg = cell_color(cell.fg, TEXT)
+            bg = cell_color(cell.bg, GROUND)
             if cell.reverse:
                 fg, bg = bg, fg
             x, y = column * 9, row * 18
@@ -68,177 +88,86 @@ def terminal_svg(screen, title: str) -> str:
     return "\n".join([*parts, *glyphs, "</g>", "</svg>", ""])
 
 
+def turn(arbora: StandInArbora, session: str, text: str) -> None:
+    """One synthetic turn: thinking, two steps, an answer and one question."""
+
+    def step(name: str, title: str, status: str) -> None:
+        call = {"toolCallId": name, "title": title, "status": status}
+        arbora.note(session, {"sessionUpdate": "tool_call", **call})
+
+    if text != "add the test":
+        step("c1", "Read cart.py", "completed")
+        step("c2", "pytest tests/test_cart.py", "failed")
+        arbora.text(session, ANSWER)
+        return
+    path = "tests/test_cart.py"
+    content = "from cart import total\n\n\ndef test_empty():\n    assert total([]) == 0\n"
+    about = {"arbora": {"base": None}}
+    arbora.ask(
+        "fs/write_text_file",
+        {"sessionId": session, "path": path, "content": content, "_meta": about},
+    )
+
+
 def capture(binary: Path, output: Path, source_revision: str) -> dict:
-    """Serve only synthetic read fixtures to a real, explicitly supplied binary."""
-    fixtures = ROOT / "tests/fixtures"
-    graph = json.loads((fixtures / "execution_graph_contract.json").read_text())[
-        "value"
-    ]
-    events = json.loads((fixtures / "public_run_events.json").read_text())
-    events["run_id"] = graph["run_id"]
-    for event in events["events"]:
-        event["run_id"] = graph["run_id"]
-    requests: list[tuple[str, dict[str, Any] | None, str | None]] = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def respond(self, body, status=200):
-            raw = json.dumps(body).encode()
-            self.send_response(status)
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def do_GET(self):
-            requests.append((self.path, None, self.headers.get("Authorization")))
-            if self.path != "/api/v1/registry":
-                self.respond({"error": "unexpected route"}, 404)
-                return
-            self.respond(
-                {
-                    "api_version": "v1",
-                    "registry_digest": "gallery-fixture",
-                    "ops": [{"id": "runs.events"}, {"id": "runs.execution_graph"}],
-                }
-            )
-
-        def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            requests.append((self.path, body, self.headers.get("Authorization")))
-            if self.path == "/a2a" and body.get("method") == "tasks/get":
-                self.respond(
-                    {
-                        "jsonrpc": "2.0",
-                        "id": body["id"],
-                        "result": {
-                            "kind": "task",
-                            "id": graph["task_id"],
-                            "contextId": "gallery-context",
-                            "status": {"state": "completed"},
-                            "metadata": {"arbora": {"runId": graph["run_id"]}},
-                            "artifacts": [
-                                {"parts": [{"kind": "text", "text": ANSWER}]}
-                            ],
-                        },
-                    }
-                )
-            elif self.path in (
-                "/api/v1/ops/runs.events",
-                "/api/v1/ops/runs.execution_graph",
-            ):
-                value = events if self.path.endswith("runs.events") else graph
-                self.respond(
-                    {
-                        "ok": True,
-                        "meta": {
-                            "api_version": "v1",
-                            "registry_digest": "gallery-fixture",
-                        },
-                        "result": {"value": value},
-                    }
-                )
-            else:
-                self.respond({"error": "unavailable in synthetic fixture"}, 404)
-
-        def log_message(self, *_args):
-            pass
-
+    """Serve a synthetic conversation to a real, explicitly supplied binary."""
     output.mkdir(parents=True, exist_ok=True)
     receipt: dict[str, Any] = {
         "format": "native-pty-cell-svg-v1",
         "synthetic": True,
         "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
         "binary_source_revision": source_revision,
-        "theme": "canopy",
         "columns": 100,
         "rows": 40,
         "screens": [],
-        "fixtures": {
-            name: hashlib.sha256((fixtures / name).read_bytes()).hexdigest()
-            for name in ("execution_graph_contract.json", "public_run_events.json")
-        },
     }
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
     environment = {
         key: value for key, value in os.environ.items() if not key.startswith("AGENT_")
     }
     environment.update(
-        TUI_NATIVE_TEST_BINARY=str(binary.resolve()), AGENT_THEME="canopy"
+        TUI_NATIVE_TEST_BINARY=str(binary.resolve()), COLORTERM="truecolor"
     )
-    terminal = None
-    try:
+
+    def save(terminal: NativeTerminal, name: str, title: str, expected: list[str]):
+        terminal.wait_until(lambda: all(text in terminal.shown() for text in expected))
+        svg = terminal_svg(terminal.screen, title)
+        (output / f"{name}.svg").write_text(svg)
+        receipt["screens"].append(
+            {
+                "file": f"{name}.svg",
+                "title": title,
+                "sha256": hashlib.sha256(svg.encode()).hexdigest(),
+                "expected_text": expected,
+            }
+        )
+
+    with tempfile.TemporaryDirectory(prefix="shop-") as folder:
+        shop = Path(folder) / "shop"
+        shop.mkdir()
         with patch.dict(os.environ, environment, clear=True):
-            terminal = NativeTerminal(
-                server, requests, graph["task_id"], no_color=False
-            )
-        shown = terminal.shown
-
-        def save(name, title, expected):
-            terminal.wait_until(
-                lambda: (
-                    all(text in shown() for text in expected)
-                    and "Reading run..." not in shown()
-                )
-            )
-            svg = terminal_svg(terminal.screen, title)
-            (output / f"{name}.svg").write_text(svg)
-            receipt["screens"].append(
-                {
-                    "file": f"{name}.svg",
-                    "title": title,
-                    "sha256": hashlib.sha256(svg.encode()).hexdigest(),
-                    "expected_text": expected,
-                }
-            )
-
-        save(
-            "answer",
-            "Answer with folded public details",
-            ["Synthetic demo:", "Execution trace"],
-        )
-        terminal.send(b"\t\r")
-        save("public-summary", "Expanded public model summary", ["Public explanation:"])
-        terminal.send(b"\t\r")
-        save(
-            "execution-trace",
-            "Expanded public execution trace",
-            ["task_started", "Public explanation:"],
-        )
-        terminal.send(b"i")
-        save(
-            "run-inspector",
-            "Read-only inspector with unavailable operations",
-            ["Run inspector (read-only)", "unavailable"],
-        )
-        terminal.send(b"g")
-        save("graph-list", "Execution graph list", ["> 1. first [running]"])
-        terminal.send(b"v\x1b[Z")
-        save(
-            "spatial-map",
-            "Spatial dependency map with join selected",
-            ["Selected 4: join [unobserved]", "Predecessors: 2, 3"],
-        )
-        terminal.quit()
-        assert all(auth is None for _, _, auth in requests)
-        assert all(
-            body is None
-            or path.startswith("/api/v1/ops/runs.")
-            or body.get("method") == "tasks/get"
-            for path, body, _ in requests
-        )
-        receipt["requests"] = [
-            {"path": path, "method": body.get("method") if body else None}
-            for path, body, _ in requests
-        ]
-        (output / "manifest.json").write_text(json.dumps(receipt, indent=2) + "\n")
-        return receipt
-    finally:
-        if terminal is not None:
-            terminal.close()
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
+            for theme in ("canopy", "canopy-light"):
+                os.environ["AGENT_THEME"] = theme
+                with window(turn, str(shop), no_color=False) as (terminal, arbora):
+                    arbora.pages["/api/v1/ops/models.list"] = arbora.value(MODELS)
+                    terminal.send(b"why does the cart fail?\r")
+                    terminal.wait_for(" ready ")
+                    expected = ["The empty cart", "def total", "failed"]
+                    save(terminal, f"conversation-{theme}", f"Conversation, {theme}", expected)
+                    if theme != "canopy":
+                        continue
+                    terminal.send(b"/")
+                    save(terminal, "actions", "Every action by name", ["/sessions"])
+                    terminal.send(b"\x1b")
+                    terminal.wait_without("/sessions")
+                    terminal.send(b"\x7f")
+                    terminal.send(b"\x1bOR")
+                    save(terminal, "models", "Choice of a model", ["The quick one"])
+                    terminal.send(b"\x1b")
+                    terminal.wait_without("The quick one")
+                    terminal.send(b"add the test\r")
+                    save(terminal, "question", "A change waits for its yes", ["assert total"])
+    (output / "manifest.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    return receipt
 
 
 def main():

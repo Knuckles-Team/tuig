@@ -1,8 +1,9 @@
 //! One conversation as the screen knows it.
 use super::diff::{Change, visible};
 use super::draft::Draft;
+use super::rows::Rows;
 use crate::door::news::{Ending, Loaded, News};
-use crate::door::updates::{Shown, ToolKind, ToolNews, ToolState, Update};
+use crate::door::updates::{PlanStep, Shown, ToolKind, ToolNews, ToolState, Update};
 use crate::door::wire::Refusal;
 use crate::folder::question::{Answer, Question};
 use crate::folder::steps::Step;
@@ -30,6 +31,9 @@ pub struct Tool {
     pub state: ToolState,
     pub details: Vec<Detail>,
     pub open: bool,
+    pub parent: Option<String>,
+    /// The page of arbora where the person decides this one.
+    pub page: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,7 +141,29 @@ pub enum Phase {
 
 #[derive(Default)]
 pub struct Talk {
+    /// The number of its tab.
+    pub tab: u64,
     pub folder: String,
+    pub branch: Option<String>,
+    /// The name that arbora keeps it under.
+    pub session: Option<String>,
+    pub title: String,
+    /// The model that the person chose for the next turns.
+    pub model: Option<String>,
+    /// Where arbora is, when it has pages.
+    pub address: Option<String>,
+    pub steps: Vec<PlanStep>,
+    /// Something ended or came while another tab was shown.
+    pub news: bool,
+    /// Since when the turn runs.
+    pub since: Option<Instant>,
+    /// Another window has this conversation, and this one can take it.
+    pub elsewhere: bool,
+    /// How many messages back the box shows an earlier message; zero is the own draft.
+    recalled: usize,
+    /// The person wants to close it although a turn runs.
+    pub closing: Option<Instant>,
+    pub rows: Rows,
     pub phase: Phase,
     pub entries: Vec<Entry>,
     pub asking: Option<Asking>,
@@ -151,6 +177,8 @@ pub struct Talk {
     pub usage: Option<(u64, u64)>,
     /// Lines between the end of the conversation and the view; zero follows the end.
     pub above_end: usize,
+    /// Lines of the conversation when it was drawn last.
+    pub whole: usize,
     /// Why the connection is over, when it broke.
     pub lost: Option<String>,
     /// Why the connection is away, while it is.
@@ -172,18 +200,85 @@ impl Talk {
     }
 
     pub fn note(&mut self, text: impl Into<String>, bad: bool) {
-        self.entries.push(Entry::Note {
-            text: visible(&text.into()),
-            bad,
-        });
+        let text = visible(&text.into());
+        self.entries.push(Entry::Note { text, bad });
     }
 
+    /// The name of its tab: what it is about, or its folder.
+    pub fn name(&self) -> &str {
+        let folder = self.folder.trim_end_matches('/').rsplit('/').next();
+        match self.title.as_str() {
+            "" => folder.filter(|name| !name.is_empty()).unwrap_or("/"),
+            title => title,
+        }
+    }
+
+    /// Nothing was said in it yet.
+    pub fn is_empty(&self) -> bool {
+        let said = |entry: &Entry| !matches!(entry, Entry::Note { .. });
+        !self.entries.iter().any(said) && self.queued.is_empty() && self.draft.text().is_empty()
+    }
+
+    /// Show an earlier message in the box, or go back towards the empty one.
+    pub fn recall(&mut self, back: bool) {
+        let said = self.entries.iter().rev().filter_map(|entry| match entry {
+            Entry::Person(text) => Some(text.trim_end()),
+            _ => None,
+        });
+        let said: Vec<&str> = said.collect();
+        // Words that are not sent yet are never lost to an earlier message.
+        let shown = self.recalled.checked_sub(1).and_then(|at| said.get(at));
+        if self.draft.text() != shown.copied().unwrap_or_default() {
+            return;
+        }
+        let next = if back {
+            (self.recalled + 1).min(said.len())
+        } else {
+            self.recalled.saturating_sub(1)
+        };
+        let text = next.checked_sub(1).map_or("", |at| said[at]).to_owned();
+        self.recalled = next;
+        self.draft.replace(&text);
+    }
+
+    pub fn turn_fold(&mut self, at: usize) {
+        match self.entries.get_mut(at) {
+            Some(Entry::Tool(tool)) => tool.open = !tool.open,
+            Some(Entry::Thought { open, .. }) => *open = !*open,
+            _ => {}
+        }
+        self.rows.changed(at);
+    }
+
+    pub fn fold_last(&mut self) {
+        let folds = |entry: &Entry| match entry {
+            Entry::Tool(tool) => !tool.details.is_empty(),
+            Entry::Thought { .. } => true,
+            _ => false,
+        };
+        if let Some(at) = self.entries.iter().rposition(folds) {
+            self.turn_fold(at);
+        }
+    }
+
+    pub fn works(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Running | Phase::Stopping | Phase::Opening
+        )
+    }
+
+    // contract: TUIG-RUNTIME-R011.17.3
     /// Take the news of the connection in; a message to send next comes back.
     pub fn receive(&mut self, news: News) -> Option<String> {
         match news {
-            News::Opened { .. } => self.phase = Phase::Ready,
+            News::Opened { session, .. } => {
+                self.session = Some(session);
+                self.phase = Phase::Ready;
+            }
             News::Refused { refusal, .. } => {
                 self.phase = Phase::Closed;
+                self.elsewhere = refusal.reason.as_deref() == Some("session_open_elsewhere");
                 self.note(why(&refusal), true);
             }
             News::Update { update, .. } => self.update(update),
@@ -191,7 +286,12 @@ impl Talk {
             News::EditsAllowed { allowed, .. } => self.edits_allowed = allowed,
             News::Ended { ending, .. } => self.ended(ending),
             News::Reloading { .. } => self.reload(),
-            News::Loaded { loaded, .. } => self.loaded(&loaded),
+            News::Loaded {
+                loaded, session, ..
+            } => {
+                self.session = Some(session);
+                self.loaded(&loaded);
+            }
             News::QuestionGone { .. } => self.no_question(),
             News::Away(why) => {
                 self.no_question();
@@ -220,7 +320,7 @@ impl Talk {
 
     /// Write a message: it is sent now, or after the running turn.
     pub fn say(&mut self, text: String) -> Option<String> {
-        self.above_end = 0;
+        (self.above_end, self.recalled) = (0, 0);
         self.queued.push(text);
         self.next_message()
     }
@@ -232,7 +332,12 @@ impl Talk {
         let text = self.queued.remove(0);
         self.entries.push(Entry::Person(terminal_text(&text)));
         self.phase = Phase::Running;
+        self.since = Some(Instant::now());
         self.sent = Some(text.clone());
+        if self.title.is_empty() {
+            let first = visible(text.trim().lines().next().unwrap_or_default());
+            self.title = first.chars().take(40).collect();
+        }
         Some(text)
     }
 
@@ -245,6 +350,8 @@ impl Talk {
     fn reload(&mut self) {
         self.no_question();
         self.entries.clear();
+        self.steps.clear();
+        self.rows.forget();
         self.phase = Phase::Opening;
     }
 
@@ -252,6 +359,7 @@ impl Talk {
         if loaded.left_out > 0 {
             let text = format!("{} earlier turns are not shown.", loaded.left_out);
             self.entries.insert(0, Entry::Note { text, bad: false });
+            self.rows.forget();
         }
         for kind in &loaded.unknown {
             let words = match kind.as_str() {
@@ -266,6 +374,7 @@ impl Talk {
             );
         }
         self.phase = if loaded.running {
+            self.since = Some(Instant::now());
             Phase::Running
         } else {
             Phase::Ready
@@ -276,7 +385,9 @@ impl Talk {
             self.give_back(sent);
         }
     }
+}
 
+impl Talk {
     /// A message that never arrived goes back into the box; it is not sent twice by itself.
     fn give_back(&mut self, sent: String) {
         let shown = terminal_text(&sent);
@@ -312,19 +423,13 @@ impl Talk {
 
     /// The change that was asked about stays to be read at its tool call.
     fn keep(&mut self, asked: Asking) {
-        let call = asked.question.call;
-        let mut tools = self
-            .entries
-            .iter_mut()
-            .rev()
-            .filter_map(|entry| match entry {
-                Entry::Tool(tool) => Some(tool),
-                _ => None,
-            });
-        if let Some(tool) = tools.find(|tool| Some(&tool.id) == call.as_ref())
+        let known = asked.question.call.and_then(|id| self.tool_at(&id));
+        if let Some(at) = known
             && matches!(asked.detail, Detail::Change(_))
+            && let Entry::Tool(tool) = &mut self.entries[at]
         {
             tool.details = vec![asked.detail];
+            self.rows.changed(at);
         }
     }
 
@@ -340,6 +445,7 @@ impl Talk {
                 let text = terminal_text(&text);
                 if let Some(Entry::Agent(known)) = self.entries.last_mut() {
                     known.push_str(&text);
+                    self.rows.changed(self.entries.len() - 1);
                 } else {
                     self.entries.push(Entry::Agent(text));
                 }
@@ -348,6 +454,7 @@ impl Talk {
                 let text = terminal_text(&text);
                 if let Some(Entry::Thought { text: known, .. }) = self.entries.last_mut() {
                     known.push_str(&text);
+                    self.rows.changed(self.entries.len() - 1);
                 } else {
                     let open = false;
                     self.entries.push(Entry::Thought { text, open });
@@ -355,7 +462,8 @@ impl Talk {
             }
             Update::Tool(news) => self.tool(news),
             Update::Usage { used, size } => self.usage = Some((used, size)),
-            Update::Plan(_) | Update::Title(_) => {}
+            Update::Plan(steps) => self.steps = steps,
+            Update::Title(title) => self.title = visible(&title.replace('\n', " ")),
         }
     }
 
@@ -383,40 +491,76 @@ impl Talk {
         }
         let text = "Earlier parts of this conversation are not held here any more.".to_owned();
         self.entries.insert(0, Entry::Note { text, bad: false });
+        self.rows.forget();
+    }
+
+    fn tool_at(&self, id: &str) -> Option<usize> {
+        let is = |entry: &Entry| matches!(entry, Entry::Tool(tool) if tool.id == id);
+        self.entries.iter().rposition(is)
     }
 
     fn tool(&mut self, news: ToolNews) {
-        let known = self.entries.iter().rposition(|entry| match entry {
-            Entry::Tool(tool) => tool.id == news.id,
-            _ => false,
-        });
-        let at = known.unwrap_or_else(|| {
-            self.entries.push(Entry::Tool(Tool {
-                id: news.id.clone(),
-                ..Tool::default()
-            }));
-            self.entries.len() - 1
-        });
+        let at = self
+            .tool_at(&news.id)
+            .unwrap_or_else(|| self.new_tool(&news));
+        self.rows.changed(at);
         if let Entry::Tool(tool) = &mut self.entries[at] {
+            let page = news.approval.as_deref().and_then(page_of);
+            let page = page.zip(self.address.as_ref());
+            tool.page = page
+                .map(|(page, address)| format!("{address}{page}"))
+                .or(tool.page.take());
             tool.change(news);
         }
     }
 
+    /// A part of a call stands below that call and its other parts.
+    fn new_tool(&mut self, news: &ToolNews) -> usize {
+        let of_parent = |entry: &Entry| match entry {
+            Entry::Tool(tool) => {
+                Some(&tool.id) == news.parent.as_ref() || tool.parent == news.parent
+            }
+            _ => false,
+        };
+        let group = news
+            .parent
+            .as_ref()
+            .and_then(|_| self.entries.iter().rposition(of_parent));
+        let at = group.map_or(self.entries.len(), |last| last + 1);
+        if at < self.entries.len() {
+            self.rows.forget();
+        }
+        let (id, parent) = (news.id.clone(), news.parent.clone());
+        let tool = Tool {
+            id,
+            parent,
+            ..Tool::default()
+        };
+        self.entries.insert(at, Entry::Tool(tool));
+        at
+    }
+
     fn ended(&mut self, ending: Ending) {
         self.phase = Phase::Ready;
-        self.sent = None;
+        (self.sent, self.since) = (None, None);
         self.no_question();
-        for entry in &mut self.entries {
+        for (at, entry) in self.entries.iter_mut().enumerate() {
             if let Entry::Tool(tool) = entry
                 && matches!(tool.state, ToolState::Running | ToolState::Pending)
             {
                 tool.state = ToolState::Failed;
+                self.rows.changed(at);
             }
         }
         match ending {
             Ending::Finished => {}
             Ending::Stopped => self.note("Stopped.", false),
-            Ending::Failed(refusal) => self.note(why(&refusal), true),
+            Ending::Failed(refusal) => {
+                if refusal.reason.as_deref() == Some("model_not_available") {
+                    self.model = None;
+                }
+                self.note(why(&refusal), true);
+            }
         }
     }
 }
@@ -447,8 +591,33 @@ impl Tool {
     }
 }
 
+/// The path of the page for one question, when its number can stand in an address.
+fn page_of(approval: &str) -> Option<String> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':');
+    let plain = !approval.is_empty() && approval.chars().all(plain);
+    plain.then(|| format!("/console/approve/{approval}"))
+}
+
 /// What went wrong and what helps, in one line.
-fn why(refusal: &Refusal) -> String {
+pub fn why(refusal: &Refusal) -> String {
+    let helps = match refusal.reason.as_deref() {
+        Some("model_not_available") if refusal.allowed.is_empty() => {
+            "This model is not there, and no other one is open to you".to_owned()
+        }
+        Some("model_not_available") => {
+            let names = refusal.allowed.join(", ");
+            format!("This model is not there for you. You can choose: {names}")
+        }
+        Some("session_open_elsewhere") => {
+            "This conversation is open in another window. Press Enter to take it here".to_owned()
+        }
+        Some("another_folder") => "This conversation belongs to another folder".to_owned(),
+        Some("unknown_session") => "This conversation is not there any more".to_owned(),
+        _ => String::new(),
+    };
+    if !helps.is_empty() {
+        return format!("{helps}.");
+    }
     match (&refusal.setting, &refusal.cause) {
         (Some(setting), _) => {
             format!("The turn ended at a limit. The setting {setting} in Arbora raises it.")

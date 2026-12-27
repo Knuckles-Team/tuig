@@ -8,7 +8,7 @@ use super::updates::Update;
 use super::wire::{FrameReader, FrameWriter, Incoming, Refusal};
 use crate::folder::host::{Act, Host, answered};
 use crate::folder::place::{Refused, text_digest};
-use crate::folder::question::Answer;
+use crate::folder::question::{Answer, Question};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -79,6 +79,7 @@ struct Door {
     last_sent: Instant,
 }
 
+// contract: TUIG-RUNTIME-R029
 /// Serve the conversations of one window until the window closes.
 pub async fn run(mut carrier: Carrier, mut wishes: mpsc::Receiver<Wish>, news: mpsc::Sender<News>) {
     let (later, mut results) = mpsc::channel(64);
@@ -182,8 +183,14 @@ impl Door {
                 }
             };
             tokio::join!(telling, leaving);
-        } else if let Some(mut writer) = self.writer.take() {
-            let _ = timeout(LEAVING, writer.close()).await;
+        } else {
+            if !carrier.comes_back() {
+                // Nobody can come back for the turns, so they end with this connection.
+                let _ = timeout(LEAVING, self.leave(&mut incoming)).await;
+            }
+            if let Some(mut writer) = self.writer.take() {
+                let _ = timeout(LEAVING, writer.close()).await;
+            }
         }
         reading.abort();
         outcome
@@ -275,18 +282,25 @@ impl Door {
                 () = sleep_until(until) => return true,
                 wish = wishes.recv() => match wish {
                     None => return false,
-                    Some(Wish::Close { tab }) => {
-                        self.held.retain(|held| !matches!(held,
-                            Wish::Open { tab: of, .. } | Wish::Load { tab: of, .. } if *of == tab));
-                        for talk in self.talks.values_mut().filter(|talk| talk.tab == tab) {
-                            talk.gone = true;
-                        }
-                    }
-                    // An answer without its question, and a stop without its turn, say nothing.
-                    Some(Wish::Answer { .. }) => {}
-                    Some(wish) => self.held.push(wish),
+                    Some(wish) => self.hold(wish),
                 },
             }
+        }
+    }
+
+    /// Keep a wish for the next connection.
+    fn hold(&mut self, wish: Wish) {
+        match wish {
+            Wish::Close { tab } => {
+                let of_tab = |held: &Wish| matches!(held, Wish::Open { tab: of, .. } | Wish::Load { tab: of, .. } if *of == tab);
+                self.held.retain(|held| !of_tab(held));
+                for talk in self.talks.values_mut().filter(|talk| talk.tab == tab) {
+                    talk.gone = true;
+                }
+            }
+            // An answer without its question, and a stop without its turn, say nothing.
+            Wish::Answer { .. } => {}
+            wish => self.held.push(wish),
         }
     }
 
@@ -338,7 +352,9 @@ impl Door {
         }
         Ok(())
     }
+}
 
+impl Door {
     async fn start(&mut self) -> Done {
         let can = json!({
             "fs": {"readTextFile": true, "writeTextFile": true},
@@ -476,7 +492,7 @@ impl Door {
 
     async fn wish_in(&mut self, session: String, wish: Wish) -> Done {
         match wish {
-            Wish::Say { text, .. } => self.say(session, &text).await,
+            Wish::Say { text, model, .. } => self.say(session, &text, model).await,
             Wish::Stop { .. } => self.stop(&session).await,
             Wish::Answer { number, answer, .. } => self.answer(&session, number, answer).await,
             Wish::Close { .. } => {
@@ -502,12 +518,15 @@ impl Door {
         self.request(Waiting::Close, "session/close", params).await
     }
 
-    async fn say(&mut self, session: String, text: &str) -> Done {
+    async fn say(&mut self, session: String, text: &str, model: Option<String>) -> Done {
         if let Some(talk) = self.talks.get_mut(&session) {
             talk.running = true;
         }
         let prompt = json!([{"type": "text", "text": text}]);
-        let params = json!({"sessionId": session, "prompt": prompt});
+        let mut params = json!({"sessionId": session, "prompt": prompt});
+        if let Some(model) = model {
+            params["_meta"] = json!({"arbora": {"model": model}});
+        }
         self.request(Waiting::Turn { session }, "session/prompt", params)
             .await
     }
@@ -521,7 +540,9 @@ impl Door {
             .await?;
         self.act(session, acts).await
     }
+}
 
+impl Door {
     async fn answer(&mut self, session: &str, number: u64, answer: Answer) -> Done {
         let Some(talk) = self.talks.get_mut(session) else {
             return Ok(());
@@ -540,20 +561,23 @@ impl Door {
         Ok(())
     }
 
+    fn show(&mut self, session: &str, question: Question) {
+        if let Some(tab) = self.talks.get(session).map(|talk| talk.tab) {
+            self.untold.push_back(News::Question { tab, question });
+        }
+    }
+
     async fn act(&mut self, session: &str, acts: Vec<Act>) -> Done {
         for act in acts {
             let later = self.later.clone();
             match act {
                 Act::Send(frame) => self.reply(&frame).await?,
-                Act::Ask(question) => {
-                    if let Some(tab) = self.talks.get(session).map(|talk| talk.tab) {
-                        self.tell(News::Question { tab, question })?;
-                    }
-                }
+                Act::Ask(question) => self.show(session, question),
                 Act::WhenEnded(id, end) => {
-                    tokio::spawn(async move {
+                    let ending = async move {
                         let _ = later.send(answered(&id, Ok(end.await.to_json()))).await;
-                    });
+                    };
+                    tokio::spawn(ending);
                 }
                 Act::Work(id, work) => {
                     tokio::task::spawn_blocking(move || {

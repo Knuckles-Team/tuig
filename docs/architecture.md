@@ -5,31 +5,34 @@ Ratatui renders presentation state. Interactive and headless commands share
 `ArboraClient`, task correlation, authentication and response validation.
 
 ```text
-tuig -> Arbora A2A task submission and observation
-     -> Arbora served operations for run inspection and logs
+tuig window -> Arbora coding door (Agent Client Protocol over HTTP and events)
+tuig --headless, --one-shot -> Arbora A2A task submission and observation
+both -> Arbora served operations
 Arbora -> agent runtime, authorization and durable state
 ```
 
-The current implementation uses A2A and served HTTP operations, not a remote
-Agent Client Protocol endpoint. A future ACP connection requires a producer
-contract and qualification; it is not enabled by renaming the CLI.
+One connection carries every conversation of a window. The agent works in the folder
+of this machine: Arbora asks for each read, change and command, and the `folder`
+module does it here after its own checks and the yes of the person. A connection that
+breaks is made again, and the conversations are loaded from Arbora. A message is never
+sent twice, and a yes that belonged to the old connection counts for nothing.
 
 The terminal does not own agent decisions, model execution or tool effects.
 Arbora is the one door: it handles admission, authentication and served operations.
 Meristem runs the agent loop and Medulla holds the facts; Tuig reaches neither directly.
 Unknown submission outcomes are not automatically replayed. Headless execution
-never approves or cancels tasks. Interactive remote cancellation requires an
-explicit confirmation. Existing credentials and authorization remain enforced.
+never approves or cancels tasks. Existing credentials and authorization remain enforced.
 
-The Python/Textual runtime has been removed. Native interactive composition,
-streaming, approval attachment and durable resume remain open requirements,
-not features supplied by a second frontend.
+The window draws a frame after a key, after news at most thirty times a second, and ten
+times a second while a sign moves. At rest it draws nothing. What is outside of the view
+keeps its height and no laid-out text.
 
 ## Module organization
 
 The library crate `tuig_native` declares one public module per responsibility in
 `native/tuig/src/lib.rs`. The binary in `native/tuig/src/main.rs` owns the command
-line and the terminal views.
+line and the loop of the window. The colours of the palette canopy are generated into
+`theme_tokens.rs` from the shared design tokens.
 
 | Module | Responsibility |
 |---|---|
@@ -42,8 +45,6 @@ line and the terminal views.
 | `door` | One connection to Arbora for work in a folder, with every open conversation |
 | `execution_graph` | Validated read of the run execution graph |
 | `folder` | Steps in the folder: reads, search, edits and commands, with their questions |
-| `host_effects` | Approved host writes and commands, typed refusals and session records |
-| `host_router` | Routes the agent's client-capability requests through containment and approval, and answers each over the wire |
 | `host_logs` | Host launch receipts and log reads |
 | `model_choice` | Model profile list, preference and displayed profile |
 | `one_shot` | One-shot governed tool task request, attestation and evidence |
@@ -54,6 +55,8 @@ line and the terminal views.
 | `run_inspector` | Read-only run inspector state |
 | `run_inspector_client` | Served run reads for the inspector |
 | `served_command` | Slash commands that reach served operations |
+| `sign_in` | The sign-in of a person with their browser, kept and renewed |
+| `state_dir` | The small files that the program keeps for itself |
 | `task_history` | Paged task history reads |
 | `task_output` | Task output extraction and bounds |
 | `task_stream` | Task observation transport |
@@ -61,7 +64,7 @@ line and the terminal views.
 | `tls` | TLS client configuration: provider, bundled roots and operator CA |
 | `turn_usage` | Turn usage accounting |
 | `workstream` | Workstream attach, exit checkpoint and detach for a coding session |
-| `work` | State, keys and drawing of the work screen |
+| `work` | State, keys and drawing of the window: tabs, rich text, questions, lists |
 | `world_command` | `/world` door parsing into the served world operations, with closed local refusals |
 | `world_view` | Text-first rendering of one served world envelope |
 
@@ -70,16 +73,11 @@ The binary in `main.rs` declares these private modules.
 | Module | Responsibility |
 |---|---|
 | `cli` | Argument processing |
-| `composer` | Task composition input |
+| `desk` | Loop of the window: keys, news, frames, errands and signals |
 | `headless` | Unary prompt and observation without a terminal |
-| `host_log_view` | Host log pane |
-| `inspector_view` | Run inspector pane |
+| `launch` | What the arguments and the environment ask of a start |
 | `local_runtime` | Explicit local ACP runtime launch |
-| `local_terminal` | Opens the terminal of the work screen and gives it back |
-| `local_work` | Runs the work screen with the local backend |
-| `presentation` | Palettes, viewports and drawing helpers |
-| `public_details_view` | Collapsed public details pane |
-| `session` | Interactive session state and event loop |
-| `spatial_graph` | Read-only spatial execution graph |
-| `task_history_view` | Paged task history pane |
-| `theme_tokens` | Generated canopy palette constants from the design token package |
+| `local_terminal` | Opens the terminal of the window and gives it back |
+| `local_work` | Runs the window with the local backend |
+| `presentation` | The palette that the person chose |
+| `remote_work` | Runs the window with a running Arbora, and the sign-in |

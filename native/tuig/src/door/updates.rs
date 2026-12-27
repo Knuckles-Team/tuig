@@ -38,6 +38,11 @@ pub enum ToolState {
     Running,
     Done,
     Failed,
+    Refused,
+    /// Nobody knows whether it happened.
+    Unclear,
+    /// It waits for the person.
+    Waits,
 }
 
 impl ToolState {
@@ -47,6 +52,16 @@ impl ToolState {
             "in_progress" => Some(Self::Running),
             "completed" => Some(Self::Done),
             "failed" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+
+    /// The word of arbora says more than the state of the protocol.
+    fn told(value: &Value) -> Option<Self> {
+        match value.as_str()? {
+            "refused" => Some(Self::Refused),
+            "unclear" | "unknown" => Some(Self::Unclear),
+            "waits" => Some(Self::Waits),
             _ => None,
         }
     }
@@ -90,18 +105,31 @@ pub struct ToolNews {
     pub state: Option<ToolState>,
     pub path: Option<String>,
     pub shown: Option<Vec<Shown>>,
+    /// The call that this one is a part of.
+    pub parent: Option<String>,
+    /// The person decides this one at the page of arbora; its number there.
+    pub approval: Option<String>,
 }
 
 impl ToolNews {
     pub fn parse(value: &Value) -> Option<Self> {
-        let kind = &value["kind"];
+        let (kind, about) = (&value["kind"], &value["_meta"]["arbora"]);
+        let at_page = about["page"] == true;
+        let said = ToolState::told(&about["state"]);
+        let waits = at_page && value["status"] == "pending";
+        let state = if waits { Some(ToolState::Waits) } else { said };
         Some(Self {
             id: value["toolCallId"].as_str()?.to_owned(),
             title: value["title"].as_str().map(str::to_owned),
             kind: (!kind.is_null()).then(|| ToolKind::parse(kind)),
-            state: ToolState::parse(&value["status"]),
+            state: state.or_else(|| ToolState::parse(&value["status"])),
             path: value["locations"][0]["path"].as_str().map(str::to_owned),
             shown: Shown::list(&value["content"]),
+            parent: about["parent"].as_str().map(str::to_owned),
+            approval: about["approval"]
+                .as_str()
+                .filter(|_| at_page)
+                .map(str::to_owned),
         })
     }
 }

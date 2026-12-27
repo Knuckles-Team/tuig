@@ -2,15 +2,16 @@
 //!
 //! The code flow with a proof key and a public client: no secret is in this program. One
 //! file for each arbora holds what the provider gave, and only its person can read it.
+use crate::clock::Clock;
 use crate::door::access::{address, client, is_here};
 use crate::folder::place::text_digest;
-use crate::state_dir::{keep, state_dir};
+use crate::state_dir::keep;
 use reqwest::{Client, Url, header};
 use serde_json::{Value, json};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -76,8 +77,7 @@ impl Kept {
 }
 
 fn now() -> u64 {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH);
-    since.map_or(0, |time| time.as_secs())
+    Clock::system().now_ms() / 1000
 }
 
 /// Where the credential of each message comes from.
@@ -95,8 +95,8 @@ pub enum Keeper {
 
 impl Keeper {
     /// The kept sign-in for this arbora, when there is one.
-    pub fn kept(base: &Url) -> Option<Self> {
-        let file = file_of(base)?;
+    pub fn kept(state: &Path, base: &Url) -> Option<Self> {
+        let file = file_of(state, base);
         let text = std::fs::read_to_string(&file).ok()?;
         Kept::parse(&text)?;
         Some(Self::at(file))
@@ -193,9 +193,9 @@ async fn lock(file: &Path) -> Option<std::fs::File> {
     None
 }
 
-fn file_of(base: &Url) -> Option<PathBuf> {
+fn file_of(state: &Path, base: &Url) -> PathBuf {
     let name = text_digest(base.as_str()).replace("sha256:", "");
-    Some(state_dir()?.join("sign-in").join(format!("{name}.json")))
+    state.join("sign-in").join(format!("{name}.json"))
 }
 
 enum Asked {
@@ -280,7 +280,12 @@ fn random() -> Result<String, &'static str> {
 
 /// The alphabet for addresses, without padding.
 fn base64url(bytes: &[u8]) -> String {
-    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let text = base64(bytes).replace('+', "-").replace('/', "_");
+    text.trim_end_matches('=').to_owned()
+}
+
+pub fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut text = String::new();
     for three in bytes.chunks(3) {
         let whole = three
@@ -291,6 +296,7 @@ fn base64url(bytes: &[u8]) -> String {
         for place in 0..=three.len() {
             text.push(char::from(LETTERS[(whole >> (18 - 6 * place)) & 63]));
         }
+        text.push_str(&"=".repeat(3 - three.len()));
     }
     text
 }
@@ -300,17 +306,20 @@ fn challenge(verifier: &str) -> String {
     base64url(made.as_ref())
 }
 
-/// Sign the person of this terminal in at `endpoint`, with their own browser.
+// contract: TUIG-RUNTIME-R032
+/// Sign the person of this terminal in at `endpoint`, with their own browser, as the public
+/// client `id`. The sign-in is kept below `state`.
 pub async fn sign_in(
     endpoint: &str,
+    id: &str,
+    state: &Path,
     operator_ca: Option<&Path>,
     show: impl Fn(&str),
 ) -> Result<(), String> {
     let base = address(endpoint)?;
     let http = client(&base, operator_ca)?;
     let provider = provider(&http, &base).await?;
-    let id = std::env::var("AGENT_SIGN_IN_CLIENT").unwrap_or_else(|_| CLIENT_ID.to_owned());
-    let (verifier, state) = (random()?, random()?);
+    let (verifier, proof) = (random()?, random()?);
     let callback = Url::parse(CALLBACK).map_err(|_| "Invalid callback")?;
     let listener = TcpListener::bind(("127.0.0.1", callback.port().unwrap_or_default()));
     let listener = listener.await.map_err(|error| match error.kind() {
@@ -320,19 +329,19 @@ pub async fn sign_in(
     let mut page = provider.page;
     page.query_pairs_mut().extend_pairs([
         ("response_type", "code"),
-        ("client_id", &id),
+        ("client_id", id),
         ("redirect_uri", CALLBACK),
         ("scope", "openid offline_access"),
-        ("state", &state),
+        ("state", &proof),
         ("code_challenge", &challenge(&verifier)),
         ("code_challenge_method", "S256"),
     ]);
     show(page.as_str());
-    let code = tokio::time::timeout(WAITING, code(&listener, &state)).await;
+    let code = tokio::time::timeout(WAITING, code(&listener, &proof)).await;
     let code = code.map_err(|_| "Nobody signed in within five minutes")??;
     let fields = [
         ("grant_type", "authorization_code"),
-        ("client_id", &id),
+        ("client_id", id),
         ("code", &code),
         ("redirect_uri", CALLBACK),
         ("code_verifier", &verifier),
@@ -341,23 +350,19 @@ pub async fn sign_in(
     let answer = answer.map_err(|_| "The identity provider refused the sign-in")?;
     let mut kept = Kept {
         token_endpoint: provider.token_endpoint,
-        client: id,
+        client: id.to_owned(),
         ..Kept::default()
     };
     kept.take(&answer)
         .ok_or("The identity provider gave no sign-in")?;
-    let file = file_of(&base).ok_or("There is no home folder to keep the sign-in in")?;
-    keep(&file, &kept.text()).map_err(|_| "Cannot keep the sign-in")?;
+    keep(&file_of(state, &base), &kept.text()).map_err(|_| "Cannot keep the sign-in")?;
     Ok(())
 }
 
 /// Forget the sign-in for this arbora; whether there was one.
-pub fn sign_out(endpoint: &str) -> Result<bool, &'static str> {
+pub fn sign_out(endpoint: &str, state: &Path) -> Result<bool, &'static str> {
     let base = address(endpoint)?;
-    let Some(file) = file_of(&base) else {
-        return Ok(false);
-    };
-    match std::fs::remove_file(file) {
+    match std::fs::remove_file(file_of(state, &base)) {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
         Err(_) => Err("Cannot remove the sign-in"),

@@ -434,7 +434,7 @@ impl CodingSessionView {
 
 /// Resolve a workspace target inside the root, following symlinks.
 /// Anything that leaves the root is refused before a host capability
-/// effect. There is no trust-mode bypass.
+/// effect. No mode of approval skips it.
 // spec: TUIG-RUNTIME-R011.3
 pub fn contained_path(root: &str, target: &str) -> Result<PathBuf, ApprovalError> {
     if target.is_empty() || target.chars().any(char::is_control) {

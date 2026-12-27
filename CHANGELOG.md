@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **`tuig` opens one window for work in a folder** through a running Arbora. It has tabs, rich text, diffs, questions with a mouse and a keyboard, earlier conversations, model choice, a sign-in with the browser and the bypass of approvals. A broken connection is made again and nothing is sent twice.
+- `--observe-task`, `--continue` and `AGENT_TASK_ID` print without a window.
+
+### Removed
+- The one-task composer and its views: public details, run inspector, execution graph, task history and host logs.
+
+### Changed
 - **Rename cutover to `tuig`** — the Rust crate now lives in `native/tuig`. The crate is `tuig-native` and its library is `tuig_native`. The maturin path, CI, docs and specs use the new names. No old-name aliases remain.
 
 ### Added

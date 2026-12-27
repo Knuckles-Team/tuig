@@ -1,18 +1,25 @@
-//! Draws the work screen, and says where things are for the mouse.
-use super::diff::{Change, Mark};
+//! Draws the window, and says where things are for the mouse.
+use super::actions::{Action, key_of};
 use super::look::Look;
-use super::talk::{Asking, Detail, Entry, Phase, Talk, Tool};
-use crate::door::updates::ToolState;
+use super::panels;
+use super::rows::state_words;
+use super::talk::{Phase, Talk};
+use super::window::{Press, Window};
 use crate::folder::question::Answer;
-use crate::folder::steps::Step;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
-use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+use ratatui::widgets::{Block, Borders, Paragraph};
+use unicode_width::UnicodeWidthStr;
 
-/// Lines of a closed tool card.
-const PEEK: usize = 6;
+/// The most steps of a plan that stand over the message.
+const STEPS: usize = 6;
+/// Pictures of the sign that turns while an agent works.
+const TURNING: [&str; 10] = [
+    "\u{280b}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283c}", "\u{2834}", "\u{2826}", "\u{2827}",
+    "\u{2807}", "\u{280f}",
+];
+const PICTURE_MS: u128 = 100;
 
 #[derive(Default)]
 pub struct Places {
@@ -21,21 +28,37 @@ pub struct Places {
     pub answers: Vec<(Rect, Answer)>,
     /// Where a click opens or closes an entry.
     pub folds: Vec<(Rect, usize)>,
+    pub tabs: Vec<(Rect, usize)>,
+    pub buttons: Vec<(Rect, Press)>,
+    /// The list or panel over the screen, its entries and its buttons.
+    pub panel: Rect,
+    pub picks: Vec<(Rect, usize)>,
+    pub over: Vec<(Rect, Press)>,
     /// How far up the conversation goes.
     pub most_above: usize,
 }
 
-pub fn screen(frame: &mut Frame, talk: &Talk, look: &Look) -> Places {
+// contract: TUIG-RUNTIME-R011.17.1
+pub fn screen(frame: &mut Frame, window: &mut Window, look: &Look) -> Places {
     let area = frame.area();
     frame.buffer_mut().set_style(area, look.text);
-    let message = message_height(talk, area);
-    let asking = talk.asking.as_ref();
-    let question = asking.map_or(0, |asking| question_height(asking, area));
-    let [head, body, ask, write, foot] = Layout::vertical([
+    window.talk();
+    let talk = &window.talks[window.at];
+    let label = window.mode.label(talk.session.as_deref(), window.now_ms);
+    let steps = if talk.works() {
+        talk.steps.len().min(STEPS)
+    } else {
+        0
+    };
+    let question = talk.asking.as_ref();
+    let question = question.map_or(0, |asking| panels::question_height(asking, area));
+    let [tabs, alarm, body, plan, ask, write, foot] = Layout::vertical([
         Constraint::Length(1),
+        Constraint::Length(u16::from(label.is_some())),
         Constraint::Min(1),
+        Constraint::Length(u16::try_from(steps).unwrap_or(0)),
         Constraint::Length(question),
-        Constraint::Length(message),
+        Constraint::Length(message_height(talk, area)),
         Constraint::Length(1),
     ])
     .areas(area);
@@ -44,266 +67,148 @@ pub fn screen(frame: &mut Frame, talk: &Talk, look: &Look) -> Places {
         question: ask,
         ..Places::default()
     };
-    header(frame, head, talk, look);
-    conversation(frame, talk, look, &mut places);
-    if let Some(asking) = asking {
-        question_box(frame, asking, talk.at_question, look, &mut places);
+    tab_line(frame, tabs, window, look, &mut places);
+    if let Some(label) = label {
+        let style = if window.mode.accepted {
+            look.alarm
+        } else {
+            look.asks
+        };
+        let line = Line::styled(format!(" {label}  (F4 ends it) "), style);
+        frame.render_widget(line, alarm);
+        places.buttons.push((alarm, Press::Act(Action::Bypass)));
     }
-    message_box(frame, write, talk, look);
-    footer(frame, foot, talk, look);
+    conversation(frame, window, look, &mut places);
+    let talk = &window.talks[window.at];
+    plan_lines(frame, plan, talk, look);
+    if let Some(asking) = &talk.asking {
+        panels::question(frame, asking, talk.at_question, look, &mut places);
+    }
+    message_box(frame, write, talk, look, window.over.is_none());
+    footer(frame, foot, window, look, &mut places);
+    panels::over(frame, window, look, &mut places);
     places
 }
 
-fn header(frame: &mut Frame, area: Rect, talk: &Talk, look: &Look) {
-    let mut words = vec![
-        Span::styled(" tuig ", look.agent),
-        Span::styled(talk.folder.clone(), look.text),
-    ];
-    if talk.edits_allowed {
-        words.push(Span::styled("  edits allowed until the end", look.asks));
+fn turning(window: &Window) -> &'static str {
+    if window.quiet {
+        return "\u{25cb}";
     }
-    frame.render_widget(Line::from(words), area);
+    let at = window.started.elapsed().as_millis() / PICTURE_MS;
+    TURNING[usize::try_from(at).unwrap_or(0) % TURNING.len()]
 }
 
-/// Wrapped rows of the conversation, and which entry each foldable head belongs to.
-fn conversation(frame: &mut Frame, talk: &Talk, look: &Look, places: &mut Places) {
-    let area = places.talk;
-    let mut lines = Vec::new();
-    let mut heads = Vec::new();
-    for (at, entry) in talk.entries.iter().enumerate() {
-        lines.push(Line::default());
-        if matches!(entry, Entry::Tool(_) | Entry::Thought { .. }) {
-            heads.push((lines.len(), at));
-        }
-        entry_lines(entry, look, &mut lines);
-    }
-    let rows = |lines: &[Line<'static>]| {
-        Paragraph::new(lines.to_vec())
-            .wrap(Wrap { trim: false })
-            .line_count(area.width)
-    };
-    let whole = rows(&lines);
-    let height = usize::from(area.height);
-    places.most_above = whole.saturating_sub(height);
-    let top = places.most_above.saturating_sub(talk.above_end);
-    for (line, entry) in heads {
-        let row = rows(&lines[..line]);
-        if (top..top + height).contains(&row) {
-            let y = area.y + u16::try_from(row - top).unwrap_or(0);
-            places
-                .folds
-                .push((Rect::new(area.x, y, area.width, 1), entry));
-        }
-    }
-    let shown = Paragraph::new(lines)
-        .wrap(Wrap { trim: false })
-        .scroll((u16::try_from(top).unwrap_or(u16::MAX), 0));
-    frame.render_widget(shown, area);
+fn cells(count: usize) -> u16 {
+    u16::try_from(count).unwrap_or(u16::MAX)
 }
 
-fn entry_lines(entry: &Entry, look: &Look, lines: &mut Vec<Line<'static>>) {
-    match entry {
-        Entry::Person(text) => spoken(lines, "\u{203a} ", look.person, text, look.person),
-        Entry::Agent(text) => spoken(lines, "\u{2022} ", look.agent, text, look.text),
-        Entry::Thought { text, open } => {
-            let mark = if *open { "\u{25be}" } else { "\u{25b8}" };
-            let head = format!("  {mark} Thinking");
-            lines.push(Line::styled(head, look.thought));
-            if *open {
-                spoken(lines, "    ", look.muted, text, look.thought);
-            }
-        }
-        Entry::Tool(tool) => tool_lines(tool, look, lines),
-        Entry::Note { text, bad } => {
-            let (mark, style) = if *bad {
-                ("! ", look.bad)
-            } else {
-                ("- ", look.muted)
-            };
-            spoken(lines, mark, style, text, style);
-        }
+fn short(text: &str, most: usize) -> String {
+    if text.chars().count() <= most {
+        return text.to_owned();
     }
+    let start = text.chars().take(most.saturating_sub(1));
+    start.chain(['\u{2026}']).collect()
 }
 
-fn spoken(
-    lines: &mut Vec<Line<'static>>,
-    mark: &'static str,
-    mark_style: Style,
-    text: &str,
-    style: Style,
-) {
-    for (at, line) in text.trim_end().split('\n').enumerate() {
-        let first = if at == 0 || mark.trim().is_empty() {
-            mark
-        } else {
-            "  "
+/// The tabs with who works, who waits and who has news. The shown one is always in sight.
+fn tab_line(frame: &mut Frame, area: Rect, window: &Window, look: &Look, places: &mut Places) {
+    let room = usize::from(area.width).saturating_sub(4);
+    let most = (room / window.talks.len().clamp(1, 6)).clamp(12, 34) - 6;
+    let name = |at: usize| {
+        let talk = &window.talks[at];
+        let (mark, style) = match talk.phase {
+            _ if talk.asking.is_some() => ("?", look.asks),
+            Phase::Closed => ("\u{2717}", look.bad),
+            _ if talk.works() => (turning(window), look.agent),
+            _ if talk.news => ("\u{2022}", look.good),
+            _ => (" ", look.muted),
         };
-        lines.push(Line::from(vec![
-            Span::styled(first, mark_style),
-            Span::styled(line.replace('\t', "    "), style),
-        ]));
-    }
-}
-
-fn tool_lines(tool: &Tool, look: &Look, lines: &mut Vec<Line<'static>>) {
-    let (mark, words, style) = match tool.state {
-        ToolState::Pending | ToolState::Running => ("\u{25cb}", "running", look.tool),
-        ToolState::Done => ("\u{2713}", "done", look.good),
-        ToolState::Failed => ("\u{2717}", "failed", look.bad),
+        (
+            format!(" {} {} ", at + 1, short(talk.name(), most)),
+            mark,
+            style,
+        )
     };
-    lines.push(Line::from(vec![
-        Span::styled(format!("  {mark} "), style),
-        Span::styled(tool.title.clone(), look.tool),
-        Span::styled(format!("  {words}"), style),
-    ]));
-    let mut inside = Vec::new();
-    for detail in &tool.details {
-        detail_lines(detail, look, &mut inside);
+    let width = |at: usize| name(at).0.width() + 2;
+    let mut first = 0;
+    while first < window.at && (first..=window.at).map(width).sum::<usize>() > room {
+        first += 1;
     }
-    let hidden = inside.len().saturating_sub(PEEK);
-    if !tool.open && hidden > 0 {
-        inside.truncate(PEEK);
-        inside.push(Line::styled(format!("{hidden} more lines"), look.muted));
-    }
-    for mut line in inside {
-        line.spans.insert(0, Span::styled("    ", look.muted));
-        lines.push(line);
-    }
-}
-
-fn detail_lines(detail: &Detail, look: &Look, lines: &mut Vec<Line<'static>>) {
-    match detail {
-        Detail::Text(text) => {
-            let text = text.trim_end().split('\n');
-            lines.extend(text.map(|line| Line::styled(line.replace('\t', "    "), look.muted)));
-        }
-        Detail::Change(change) => change_lines(change, look, lines),
-    }
-}
-
-fn change_lines(change: &Change, look: &Look, lines: &mut Vec<Line<'static>>) {
-    for line in &change.lines {
-        let (sign, style) = match line.mark {
-            Mark::Same => (' ', look.text),
-            Mark::Added => ('+', look.added),
-            Mark::Removed => ('-', look.removed),
-            Mark::Gap => {
-                let words = if line.text.is_empty() {
-                    "..."
-                } else {
-                    &line.text
-                };
-                lines.push(Line::styled(format!("     {words}"), look.muted));
-                continue;
-            }
-        };
-        let number = line.number.map(|n| n.to_string()).unwrap_or_default();
-        lines.push(Line::from(vec![
-            Span::styled(format!("{number:>4} "), look.muted),
-            Span::styled(format!("{sign} {}", line.text), style),
-        ]));
-    }
-}
-
-fn question_height(asking: &Asking, area: Rect) -> u16 {
-    let lines = match &asking.detail {
-        Detail::Change(change) => change.lines.len(),
-        Detail::Text(text) => text.len() / usize::from(area.width.max(1)) + text.lines().count(),
-    };
-    let wanted = u16::try_from(lines + 6).unwrap_or(u16::MAX);
-    wanted.min(area.height * 3 / 5)
-}
-
-fn question_words(asking: &Asking) -> String {
-    let question = &asking.question;
-    match (&question.step, &asking.detail) {
-        (Step::Change { before, .. }, Detail::Change(change)) => {
-            let what = if before.is_some() {
-                "Change"
-            } else {
-                "Make the new file"
-            };
-            let (added, removed) = (change.added, change.removed);
-            format!("{what} {}?  +{added} -{removed}", question.place)
-        }
-        (Step::Read { .. }, _) => format!("Give {} to the model?", question.place),
-        (Step::Call { .. }, _) if question.money => format!("Pay with {}?", question.place),
-        (Step::Call { .. }, _) => format!("Send this call to {}?", question.place),
-        _ if question.place.is_empty() => "Run this command in the folder?".to_owned(),
-        _ => format!("Run this command in {}?", question.place),
-    }
-}
-
-fn question_box(
-    frame: &mut Frame,
-    asking: &Asking,
-    focused: bool,
-    look: &Look,
-    places: &mut Places,
-) {
-    let title = format!(" {} ", question_words(asking));
-    let block = Block::new()
-        .borders(Borders::ALL)
-        .border_style(look.asks)
-        .title(title);
-    let inner = block.inner(places.question);
-    frame.render_widget(block, places.question);
-    let [danger, detail, buttons, scope] = Layout::vertical([
-        Constraint::Length(u16::from(!asking.question.dangers.is_empty())),
-        Constraint::Min(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-    ])
-    .areas(inner);
-    let words = format!("! It {}", asking.question.dangers.join(", "));
-    frame.render_widget(Line::styled(words, look.bad), danger);
-
-    let mut lines = Vec::new();
-    match &asking.detail {
-        Detail::Change(change) => change_lines(change, look, &mut lines),
-        Detail::Text(text) => {
-            let text = text.split('\n');
-            lines.extend(text.map(|line| Line::styled(line.to_owned(), look.text)));
-        }
-    }
-    let shown = Paragraph::new(lines).wrap(Wrap { trim: false });
-    let most = shown
-        .line_count(detail.width)
-        .saturating_sub(detail.height.into());
-    let top = u16::try_from(asking.scroll.min(most)).unwrap_or(u16::MAX);
-    frame.render_widget(shown.scroll((top, 0)), detail);
-    answer_buttons(frame, buttons, asking, look, places);
-    let hint = match (&asking.question.scope, most > usize::from(top)) {
-        (_, true) => "There is more below: Up and Down show it.".to_owned(),
-        (Some(words), _) => format!("Yes in this session: {words}."),
-        _ if focused => "This yes is for this one step only.".to_owned(),
-        _ => "Tab goes to the question.".to_owned(),
-    };
-    frame.render_widget(Line::styled(hint, look.muted), scope);
-}
-
-fn answer_buttons(
-    frame: &mut Frame,
-    area: Rect,
-    asking: &Asking,
-    look: &Look,
-    places: &mut Places,
-) {
     let mut x = area.x;
-    for answer in asking.answers() {
-        let words = match answer {
-            Answer::No => " No (n) ",
-            Answer::Once => " Yes, this once (y) ",
-            Answer::Session => " Yes, in this session (s) ",
+    for at in first..window.talks.len() {
+        let (words, mark, style) = name(at);
+        let place = Rect::new(x, area.y, cells(words.width() + 2), 1).intersection(area);
+        let shown = at == window.at;
+        let tab = if shown {
+            look.person.patch(look.raised)
+        } else {
+            look.muted
         };
-        let width = u16::try_from(words.len()).unwrap_or(u16::MAX);
-        let button = Rect::new(x, area.y, width, 1).intersection(area);
-        let chosen = asking.chosen == Some(*answer);
-        let style = if chosen { look.chosen } else { look.asks };
-        frame.render_widget(Span::styled(words, style), button);
-        places.answers.push((button, *answer));
-        x = x.saturating_add(width + 2);
+        let ground = if shown { look.raised } else { look.text };
+        let bold = tab.add_modifier(look.person.add_modifier);
+        let words = Span::styled(words, if shown { bold } else { tab });
+        let mark = Span::styled(format!("{mark} "), style.bg(ground.bg.unwrap_or_default()));
+        frame.render_widget(Line::from(vec![mark, words]), place);
+        places.tabs.push((place, at));
+        x = x.saturating_add(place.width);
     }
+    let plus = Rect::new(x, area.y, 3, 1).intersection(area);
+    frame.render_widget(Span::styled(" + ", look.agent), plus);
+    places.buttons.push((plus, Press::Act(Action::New)));
+}
+
+fn conversation(frame: &mut Frame, window: &mut Window, look: &Look, places: &mut Places) {
+    let area = places.talk;
+    let earlier = window.sessions.len();
+    let talk = window.talk();
+    if talk.is_empty() && talk.phase != Phase::Closed && talk.phase != Phase::Away {
+        panels::welcome(frame, area, talk, earlier, look);
+        return;
+    }
+    let size = (usize::from(area.width), usize::from(area.height));
+    let above = talk.above_end;
+    let view = talk.rows.view(&talk.entries, size, above, look);
+    // Text that comes in below does not move what the person reads.
+    if above > 0 && talk.whole > 0 && view.whole > talk.whole {
+        talk.above_end += view.whole - talk.whole;
+    }
+    talk.whole = view.whole;
+    places.most_above = view.whole.saturating_sub(size.1);
+    talk.above_end = talk.above_end.min(places.most_above);
+    for (row, entry) in &view.parts {
+        let row = Rect::new(area.x, area.y + cells(*row), area.width, 2);
+        places.folds.push((row.intersection(area), *entry));
+    }
+    frame.render_widget(Paragraph::new(view.lines), area);
+    if talk.above_end > 0 {
+        let words = format!(" \u{2193} {} lines below ", talk.above_end);
+        let width = cells(words.width()).min(area.width);
+        let place = Rect::new(area.right() - width, area.bottom() - 1, width, 1);
+        frame.render_widget(Span::styled(words, look.chosen), place);
+        places.over.push((place, Press::Act(Action::ToEnd)));
+    }
+}
+
+fn plan_lines(frame: &mut Frame, area: Rect, talk: &Talk, look: &Look) {
+    use crate::door::updates::ToolState::{Done, Running};
+    // The steps around the first one that is not done.
+    let open = talk.steps.iter().position(|step| step.state != Done);
+    let most = talk.steps.len().saturating_sub(area.height.into());
+    let first = open.unwrap_or(0).saturating_sub(1).min(most);
+    let lines = talk.steps.iter().skip(first).map(|step| {
+        let (mark, _, style) = state_words(step.state, look);
+        let words = super::diff::visible(&step.text.replace('\n', " "));
+        let text = if step.state == Running {
+            look.text
+        } else {
+            look.muted
+        };
+        Line::from(vec![
+            Span::styled(format!("  {mark} "), style),
+            Span::styled(words, text),
+        ])
+    });
+    frame.render_widget(Paragraph::new(lines.collect::<Vec<_>>()), area);
 }
 
 fn message_height(talk: &Talk, area: Rect) -> u16 {
@@ -312,15 +217,32 @@ fn message_height(talk: &Talk, area: Rect) -> u16 {
     let rows = lines
         .map(|line| Span::raw(line).width() / width + 1)
         .sum::<usize>();
-    u16::try_from(rows).unwrap_or(u16::MAX).min(area.height / 3) + 2
+    cells(rows).min(area.height / 3) + 2
 }
 
-fn message_box(frame: &mut Frame, area: Rect, talk: &Talk, look: &Look) {
+/// What the next message works with: the folder, its branch, the model, and what is allowed.
+fn about(talk: &Talk, look: &Look) -> Line<'static> {
+    let mut words = vec![Span::styled(format!(" {} ", talk.folder), look.text)];
+    if let Some(branch) = &talk.branch {
+        words.push(Span::styled(format!("({branch}) "), look.good));
+    }
+    let model = talk.model.as_deref().unwrap_or("model of Arbora");
+    let model = super::diff::visible(model);
+    words.push(Span::styled(format!("\u{b7} {model} "), look.thought));
+    if talk.edits_allowed {
+        let text = "\u{b7} edits here run without a question: F5 ends it ";
+        words.push(Span::styled(text, look.asks));
+    }
+    Line::from(words)
+}
+
+fn message_box(frame: &mut Frame, area: Rect, talk: &Talk, look: &Look, on_top: bool) {
     let focused = !talk.at_question;
-    let border = if focused { look.person } else { look.muted };
+    let border = if focused { look.person } else { look.line };
     let block = Block::new()
         .borders(Borders::TOP | Borders::BOTTOM)
-        .border_style(border);
+        .border_style(border)
+        .title(about(talk, look));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let width = usize::from(inner.width.saturating_sub(4).max(1));
@@ -331,12 +253,12 @@ fn message_box(frame: &mut Frame, area: Rect, talk: &Talk, look: &Look) {
         Line::from(vec![Span::styled("\u{203a} ", look.person), words])
     });
     frame.render_widget(Paragraph::new(lines.collect::<Vec<_>>()), inner);
-    if focused {
-        let to = |n: usize| u16::try_from(n).unwrap_or(0);
-        frame.set_cursor_position(Position::new(
-            inner.x + 2 + to(x),
-            inner.y + to(y.saturating_sub(top)),
-        ));
+    if focused && on_top {
+        let place = (
+            inner.x + 2 + cells(x),
+            inner.y + cells(y.saturating_sub(top)),
+        );
+        frame.set_cursor_position(Position::from(place));
     }
 }
 
@@ -368,8 +290,8 @@ fn folded(text: &str, before: &str, width: usize) -> (Vec<String>, (usize, usize
     (rows, cursor)
 }
 
-fn footer(frame: &mut Frame, area: Rect, talk: &Talk, look: &Look) {
-    let state = match talk.phase {
+fn state(window: &Window, talk: &Talk) -> String {
+    let words = match talk.phase {
         _ if talk.asking.is_some() => "waits for your answer",
         Phase::Opening => "opens the folder",
         Phase::Ready => "ready",
@@ -378,28 +300,72 @@ fn footer(frame: &mut Frame, area: Rect, talk: &Talk, look: &Look) {
         Phase::Away => "makes the connection again",
         Phase::Closed => "closed",
     };
-    let keys = match talk.phase {
-        _ if talk.at_question => "Left/Right choose  Enter answer  Up/Down read  Esc back",
-        _ if talk.asking.is_some() => "Tab question  Esc stop",
-        Phase::Running => "Esc stop  Enter queue",
-        Phase::Stopping => "Ctrl+C quit",
-        _ => "Enter send  Alt+Enter new line  Ctrl+C quit",
-    };
-    let mut words = format!(" {state}");
+    let turning = if talk.works() { turning(window) } else { "" };
+    let mut words = format!("{turning} {words}");
+    if let Some(since) = talk.since.filter(|_| talk.works()) {
+        words.push_str(&format!(" {} s", since.elapsed().as_secs()));
+    }
+    if let Some(why) = &talk.away {
+        words.push_str(&format!(" \u{b7} {why}"));
+    }
     if !talk.queued.is_empty() {
         words.push_str(&format!(" \u{b7} {} queued", talk.queued.len()));
     }
     if let Some((used, size)) = talk.usage {
         words.push_str(&format!(" \u{b7} {used} of {size} tokens"));
     }
-    let style = if talk.asking.is_some() {
-        look.asks
-    } else {
-        look.muted
+    words
+}
+
+fn footer(frame: &mut Frame, area: Rect, window: &Window, look: &Look, places: &mut Places) {
+    let talk = &window.talks[window.at];
+    let style = match talk.phase {
+        _ if talk.asking.is_some() => look.asks,
+        Phase::Away | Phase::Closed => look.bad,
+        _ if talk.works() => look.agent,
+        _ => look.muted,
     };
-    let line = Line::from(vec![
-        Span::styled(words, style),
-        Span::styled(format!("   {keys}"), look.muted),
-    ]);
+    let mut words = vec![Span::styled(state(window, talk), style)];
+    if !window.said.is_empty() {
+        words.push(Span::styled(format!("  {}", window.said), look.text));
+    }
+    let line = Line::from(words);
+    let mut x = area.right();
+    let left = area.x + cells(line.width()) + 2;
+    let hints: &[(Action, &str)] = match talk.phase {
+        _ if talk.at_question || talk.asking.is_some() => {
+            let keys = if talk.at_question {
+                "Left/Right choose  Enter answer  Up/Down read  Esc back"
+            } else {
+                "Tab goes to the question  Esc stops"
+            };
+            let place = Rect::new(left, area.y, cells(keys.width()), 1).intersection(area);
+            frame.render_widget(Span::styled(keys, look.muted), place);
+            &[]
+        }
+        Phase::Running => &[(Action::Palette, "actions"), (Action::Stop, "stop")],
+        _ => &[
+            (Action::Palette, "actions"),
+            (Action::Bypass, "bypass"),
+            (Action::Model, "model"),
+            (Action::Sessions, "earlier"),
+            (Action::New, "new"),
+        ],
+    };
     frame.render_widget(line, area);
+    for (action, name) in hints {
+        let key = key_of(*action);
+        let width = cells(key.width() + name.width() + 3);
+        if x < left + width {
+            break;
+        }
+        x -= width;
+        let hint = Line::from(vec![
+            Span::styled(format!(" {key} "), look.person),
+            Span::styled(format!("{name} "), look.muted),
+        ]);
+        let place = Rect::new(x, area.y, width, 1);
+        frame.render_widget(hint, place);
+        places.buttons.push((place, Press::Act(*action)));
+    }
 }

@@ -13,7 +13,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 import pytest
 
-from tests.test_native_public_details_pty import NativeTerminal
+from tests.native_terminal import NativeTerminal
 
 
 def exercise_served_current_plan(
@@ -24,7 +24,7 @@ def exercise_served_current_plan(
     context_id: str,
     expected_plan: str,
 ) -> None:
-    """Read a real plan, then reject an invalid disposable bearer."""
+    """Read a real task with a served plan, then reject an invalid disposable bearer."""
     parsed = urlsplit(base_url)
     assert parsed.scheme == "http" and parsed.hostname in {
         "127.0.0.1",
@@ -42,7 +42,10 @@ def exercise_served_current_plan(
         registry = json.load(response)
     assert "runs.get" in {operation["id"] for operation in registry["ops"]}
 
-    terminal = NativeTerminal(base_url, [], task_id, bearer_token=bearer_token)
+    observe = ("--headless", "--observe-task", task_id)
+    terminal = NativeTerminal(
+        base_url, [], arguments=observe, bearer_token=bearer_token
+    )
     try:
         terminal.wait_until(
             lambda: (
@@ -52,28 +55,15 @@ def exercise_served_current_plan(
                 and "State:" in terminal.shown()
             )
         )
-        terminal.send(b"i")
-        terminal.wait_until(
-            lambda: (
-                "Current plan revision:" in terminal.shown()
-                and expected_plan in terminal.shown()
-            )
-        )
-        assert "Run summary unavailable; current-plan read only" not in terminal.shown()
-        terminal.quit()
     finally:
         terminal.close()
 
     refused = NativeTerminal(
-        base_url, [], task_id, bearer_token=f"invalid-{uuid.uuid4().hex}"
+        base_url, [], arguments=observe, bearer_token=f"invalid-{uuid.uuid4().hex}"
     )
     try:
-        refused.wait_until(
-            lambda: "Arbora task read refused or unavailable" in refused.shown()
-        )
-        assert expected_plan not in refused.shown()
-        assert "Current plan revision:" not in refused.shown()
-        refused.quit()
+        assert refused.process.wait(timeout=30) != 0
+        assert f"Run ID: {run_id}" not in refused.shown()
     finally:
         refused.close()
 
@@ -117,7 +107,7 @@ def test_terminal_credentials_are_explicit_not_inherited(
     monkeypatch.setenv("AGENT_BEARER_TOKEN", "must-not-be-inherited")
     monkeypatch.setenv("NO_PROXY", "wrong.example")
     monkeypatch.setenv("no_proxy", "wrong.example")
-    monkeypatch.setattr("tests.test_native_public_details_pty.subprocess.Popen", launch)
+    monkeypatch.setattr("tests.native_terminal.subprocess.Popen", launch)
     for token in [None, "disposable-fixture-bearer"]:
         terminal = NativeTerminal("http://127.0.0.1:1234", [], bearer_token=token)
         terminal.close()

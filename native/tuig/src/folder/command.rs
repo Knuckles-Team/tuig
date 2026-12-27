@@ -84,6 +84,7 @@ async fn read_into(tail: Arc<Mutex<Tail>>, mut source: impl AsyncRead + Unpin) {
 }
 
 impl RunningCommand {
+    // contract: TUIG-RUNTIME-R011.16.1
     pub fn start(line: &str, folder: &Path, limit: usize) -> Result<Self, Refused> {
         let mut child = Command::new("sh")
             .arg("-c")

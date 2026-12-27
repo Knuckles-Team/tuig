@@ -8,9 +8,7 @@ pub mod door;
 pub mod execution_graph;
 #[cfg(unix)]
 pub mod folder;
-pub mod host_effects;
 pub mod host_logs;
-pub mod host_router;
 pub mod app {
     pub use crate::host_logs::{HostLaunchReceipt, HostLogReader, run_host_terminal};
 }
@@ -31,6 +29,7 @@ pub mod task_history;
 pub mod task_output;
 pub mod task_stream;
 pub mod terminal_event;
+mod theme_tokens;
 pub mod tls;
 pub mod turn_usage;
 #[cfg(unix)]

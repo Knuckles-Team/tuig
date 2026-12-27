@@ -10,15 +10,10 @@ In this page: [Native terminal preview](#native-terminal-preview),
 
 ## Native terminal preview
 
-![Native tuig answer with folded public details and synthetic data](docs/assets/native/answer.svg)
+![Conversation in tuig with an answer as rich text, synthetic data](docs/assets/native/conversation-canopy.svg)
 
-This capture shows the compiled Rust/Ratatui terminal with synthetic fixture data,
-not the retired Python/Textual UI. It comes from source commit `a8952ff`.
-See [all six native views and capture provenance](docs/screenshots.md).
-
-The README uses the same committed asset as the gallery. CI validates asset
-hashes; it does not automatically replace screenshots. See the
-[screenshot refresh procedure](docs/screenshots.md#refreshing-the-gallery).
+This capture shows the compiled Rust/Ratatui terminal with synthetic fixture data.
+See [all native views and how they are made](docs/screenshots.md).
 
 ## Installation
 
@@ -33,21 +28,24 @@ tuig --help
 
 ## Connect
 
-Arbora, the one door to the ecosystem, runs separately. Configure `AGENT_URL` and `AGENT_BEARER_TOKEN`.
-Remote access requires TLS. For a deliberately anonymous loopback service, set
-`AGENT_AUTH_MODE=none` and omit the bearer token.
+Arbora, the one door to the ecosystem, runs separately. Name it with `AGENT_URL` and sign
+in once with your browser. Remote access requires TLS. An Arbora on this machine that has
+no sign-in needs none. Then start `tuig` in the folder that you want to work in.
 
 ```sh
+export AGENT_URL=https://arbora.example
+tuig --sign-in
 tuig
-tuig --prompt "Summarize the project"
-tuig --observe-task TASK_ID
+tuig ../shop --resume                 # go on in another folder
+tuig --prompt "Why does the test fail?"
 tuig --headless --prompt "Summarize the project"
 tuig --headless --observe-task TASK_ID
+tuig --sign-out
 ```
 
-The no-argument view discovers the configured agent, or reads `AGENT_TASK_ID`.
-Prompt submission and task observation use Arbora A2A. Run inspection and logs
-use served Arbora operations. Task/context/run identifiers remain distinct.
+The agent reads the folder without a question. Each change and each command shows what it
+is and waits for your yes. `/` shows every action, `@` names a file, F1 shows every key.
+See [features](docs/features.md).
 
 Headless execution prints validated unary snapshots and polls active tasks.
 It exits unsuccessfully if input, approval or authentication is required, or
@@ -56,22 +54,14 @@ task. Its four-hour observation bound does not stop backend work.
 
 ## Current boundary
 
-Native rendering includes task state, public output details, themes, keyboard
-and mouse scrolling, run inspection and host logs. Remote cancellation in the
-interactive view requires confirmation. `--observe-task` remains read-only.
-
 The entry path is `native/tuig/src/main.rs`; command selection lives in
 `cli.rs` and the authenticated client in `lib.rs`. Arbora runs in a separate
 process and owns admission, authentication and the served operations.
 
-With no selected task or prompt, `tuig` opens a one-task text composer.
-Enter submits; Ctrl+J adds a newline; Escape reviews status and `p` returns
-to the draft before submission. It never resubmits an unknown outcome.
-Central streaming, approval attachment, context continuation and durable resume
-are not yet implemented. Explicit local ACP sessions support sequential text
-turns within one owned backend process; they do not resume after restart. The removed Python frontend is not a fallback. `--override`, `--bg`, `--model` and `--session` are
-rejected. Full served parity and release performance remain open in
-[the runtime specification](specs/terminal-runtime/requirements.md).
+The window needs a POSIX host. `tuig --local-runtime` works without a running Arbora and
+forgets its conversations when you leave. The removed Python frontend is not a fallback.
+`--override`, `--bg`, `--model` and `--session` are rejected. What is still open is listed
+in [the runtime specification](specs/terminal-runtime/requirements.md).
 
 See [architecture](docs/architecture.md), [configuration](docs/configuration.md)
 and [development](docs/development.md). Historical Python source and screenshots

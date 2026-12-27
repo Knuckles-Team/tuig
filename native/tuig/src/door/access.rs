@@ -1,6 +1,6 @@
 //! The way to one arbora: its address, the trust in it, and the sign-in of the moment.
 use super::carrier::Broken;
-use super::wire::Refusal;
+use super::wire::{Refusal, names};
 use crate::sign_in::Keeper;
 use reqwest::{Client, Method, RequestBuilder, Response, Url, header};
 use serde_json::{Value, json};
@@ -157,6 +157,7 @@ fn refused(said: &Value, status: u16) -> Refusal {
         reason: text(&error["details"]["reason"]).or_else(|| text(&error["code"])),
         setting: text(&error["details"]["setting"]),
         cause: None,
+        allowed: names(&error["details"]["allowed"]),
         wait: error["details"]["retry_after_s"]
             .as_f64()
             .or_else(|| error["retry_after_s"].as_f64())

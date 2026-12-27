@@ -1,11 +1,11 @@
 //! TUIG-RUNTIME-R011.17: what the work screen shows, and what counts as an answer.
 #![cfg(unix)]
-use crossterm::event::{
-    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-};
-use ratatui::{Terminal, backend::TestBackend, style::Style};
+#[path = "support/screen.rs"]
+mod support;
+use crossterm::event::{Event, KeyCode};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
+use support::{click, drawn, press, window};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
@@ -16,10 +16,9 @@ use tuig_native::folder::question::{Answer, Question};
 use tuig_native::folder::steps::Step;
 use tuig_native::work::diff::visible;
 use tuig_native::work::draft::{Draft, MAX_BYTES};
-use tuig_native::work::input::{Deed, event};
-use tuig_native::work::look::Look;
-use tuig_native::work::paint::{Places, screen};
-use tuig_native::work::talk::{Entry, HELD_BYTES, Phase, SETTLE, Talk};
+use tuig_native::work::input::event;
+use tuig_native::work::talk::{Entry, HELD_BYTES, Phase, SETTLE};
+use tuig_native::work::window::{Deed, Window};
 
 fn question(scope: Option<&str>) -> News {
     let step = Step::Change {
@@ -38,28 +37,22 @@ fn question(scope: Option<&str>) -> News {
     };
     News::Question { tab: 1, question }
 }
-fn talk(news: impl IntoIterator<Item = News>) -> Talk {
-    let mut talk = Talk::new("/shop");
-    talk.phase = Phase::Running;
+fn talk(news: impl IntoIterator<Item = News>) -> Window {
+    let mut window = window();
+    window.talk().phase = Phase::Running;
     for one in news {
-        talk.receive(one);
+        window.receive(one);
     }
-    talk
+    window
 }
-fn drawn(talk: &Talk) -> (String, Places) {
-    let mut terminal = Terminal::new(TestBackend::new(90, 24)).unwrap();
-    let look = Look::new(Style::reset(), false);
-    let mut places = Places::default();
-    terminal
-        .draw(|frame| places = screen(frame, talk, &look))
-        .unwrap();
-    let cells = terminal.backend().buffer().content.chunks(90);
-    let rows = cells.map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>());
-    (rows.collect::<Vec<_>>().join("\n"), places)
+fn waits(window: &mut Window) -> bool {
+    window.talk().asking.is_some()
 }
-fn press(talk: &mut Talk, places: &Places, code: KeyCode) -> Deed {
-    let key = KeyEvent::new(code, KeyModifiers::NONE);
-    event(talk, places, Event::Key(key))
+fn asks(deeds: &[Deed]) -> bool {
+    !deeds.is_empty()
+}
+fn answers(deeds: &[Deed], wanted: Answer) -> bool {
+    matches!(deeds, [Deed::Ask(Wish::Answer { number: 7, answer, tab: 1 })] if *answer == wanted)
 }
 fn settle() {
     std::thread::sleep(SETTLE);
@@ -71,77 +64,49 @@ fn typing_pasting_and_a_bare_enter_never_approve() {
     let mut talk = talk([question(Some(
         "edits inside /shop, until this session ends",
     ))]);
-    let (_, places) = drawn(&talk);
+    let (_, places) = drawn(&mut talk);
     settle();
     for code in [KeyCode::Char('y'), KeyCode::Char('s'), KeyCode::Enter] {
-        assert!(!matches!(press(&mut talk, &places, code), Deed::Ask(_)));
+        assert!(!asks(&press(&mut talk, code)));
     }
-    assert_eq!(talk.queued, ["ys"], "it is a message for the next turn");
-    event(&mut talk, &places, Event::Paste("y\n".into()));
-    press(&mut talk, &places, KeyCode::Tab);
-    assert!(talk.asking.as_ref().unwrap().chosen.is_none());
-    assert!(!matches!(
-        press(&mut talk, &places, KeyCode::Enter),
-        Deed::Ask(_)
-    ));
-    assert!(talk.asking.is_some());
-    // The first choice that the arrows reach is No.
-    press(&mut talk, &places, KeyCode::Right);
-    let deed = press(&mut talk, &places, KeyCode::Enter);
-    let no = matches!(
-        deed,
-        Deed::Ask(Wish::Answer {
-            number: 7,
-            answer: Answer::No,
-            ..
-        })
+    assert_eq!(
+        talk.talk().queued,
+        ["ys"],
+        "it is a message for the next turn"
     );
-    assert!(no && talk.asking.is_none());
+    event(&mut talk, &places, Event::Paste("y\n".into()));
+    press(&mut talk, KeyCode::Tab);
+    assert!(talk.talk().asking.as_ref().unwrap().chosen.is_none());
+    assert!(!asks(&press(&mut talk, KeyCode::Enter)));
+    assert!(waits(&mut talk));
+    // The first choice that the arrows reach is No.
+    press(&mut talk, KeyCode::Right);
+    assert!(answers(&press(&mut talk, KeyCode::Enter), Answer::No));
+    assert!(!waits(&mut talk));
 }
 
 // spec: TUIG-RUNTIME-R011.17.1
 #[test]
 fn an_answer_counts_only_for_a_question_that_was_seen() {
     let mut talk = talk([question(None)]);
-    talk.at_question = true;
-    let (text, places) = drawn(&talk);
-    assert!(!matches!(
-        press(&mut talk, &places, KeyCode::Char('y')),
-        Deed::Ask(_)
-    ));
+    talk.talk().at_question = true;
+    let (text, places) = drawn(&mut talk);
+    assert!(!asks(&press(&mut talk, KeyCode::Char('y'))));
     let later = Instant::now() + Duration::from_secs(1);
-    assert_eq!(
-        talk.answer(Answer::Session, later),
-        None,
-        "it is not offered"
-    );
+    let unoffered = talk.talk().answer(Answer::Session, later);
+    assert_eq!(unoffered, None, "it is not offered");
     assert!(!text.contains("in this session"), "{text}");
     settle();
     let (area, answer) = places.answers[1];
-    let down = MouseEventKind::Down(MouseButton::Left);
-    let (column, row, modifiers) = (area.x, area.y, KeyModifiers::NONE);
-    let click = MouseEvent {
-        kind: down,
-        column,
-        row,
-        modifiers,
-    };
-    let deed = event(&mut talk, &places, Event::Mouse(click));
     assert_eq!(answer, Answer::Once);
-    assert!(matches!(
-        deed,
-        Deed::Ask(Wish::Answer {
-            answer: Answer::Once,
-            ..
-        })
-    ));
+    assert!(answers(&click(&mut talk, &places, area), Answer::Once));
 }
 
 // spec: TUIG-RUNTIME-R011.17.2
 #[test]
 fn a_question_hides_nothing_of_the_change() {
     let scope = "edits inside /shop, until this session ends";
-    let (text, _) = drawn(&talk([question(Some(scope))]));
+    let (text, _) = drawn(&mut talk([question(Some(scope))]));
     for words in [
         "Change cart.py?  +1 -1",
         "- old",
@@ -161,21 +126,71 @@ fn a_question_hides_nothing_of_the_change() {
 #[test]
 fn a_message_waits_for_the_end_of_the_turn() {
     let mut talk = talk([]);
-    assert_eq!(talk.say("next".into()), None);
+    assert_eq!(talk.talk().say("next".into()), None);
     let ending = Ending::Finished;
-    assert_eq!(
-        talk.receive(News::Ended { tab: 1, ending }).as_deref(),
-        Some("next")
-    );
-    assert_eq!(talk.phase, Phase::Running);
+    let deeds = talk.receive(News::Ended { tab: 1, ending });
+    let said = matches!(&deeds[0], Deed::Ask(Wish::Say { tab: 1, text, .. }) if text == "next");
+    assert!(said, "{deeds:?}");
+    assert_eq!(talk.talk().phase, Phase::Running);
     // Text of the model can not move the cursor or colour the screen.
     let update = Update::Text("fine\u{1b}[31m".into());
     talk.receive(News::Update { tab: 1, update });
-    let (text, _) = drawn(&talk);
+    let (text, _) = drawn(&mut talk);
     assert!(
         text.contains("fine[31m") && !text.contains('\u{1b}'),
         "{text}"
     );
+}
+
+// spec: TUIG-RUNTIME-R027
+#[test]
+fn a_program_and_its_calls_are_one_group() {
+    let call = |id: &str, about: Value, status: &str| {
+        let call = json!({"sessionUpdate": "tool_call", "toolCallId": id, "status": status,
+            "title": id, "_meta": {"arbora": about}});
+        let update = Update::parse(&call).unwrap();
+        News::Update { tab: 1, update }
+    };
+    let page = json!({"approval": "ap-1", "page": true, "next_step": "x"});
+    let mut talk = talk([
+        call("program", json!({}), "in_progress"),
+        call("later", json!({}), "in_progress"),
+        call(
+            "program__1",
+            json!({"parent": "program", "state": "done"}),
+            "completed",
+        ),
+        call(
+            "program__2",
+            json!({"parent": "program", "state": "refused"}),
+            "failed",
+        ),
+        call(
+            "program__3",
+            json!({"parent": "program", "state": "unclear"}),
+            "failed",
+        ),
+        call("asks", page, "pending"),
+        call(
+            "evil",
+            json!({"approval": "../x?y", "page": true}),
+            "pending",
+        ),
+    ]);
+    let (text, places) = drawn(&mut talk);
+    let row = |words: &str| {
+        let at = text.lines().position(|line| line.contains(words));
+        at.unwrap_or_else(|| panic!("{words}: {text}"))
+    };
+    let first = row("program  running");
+    assert_eq!(row("\u{2514} \u{2713} program__1  done"), first + 1);
+    assert_eq!(row("\u{2514} \u{2298} program__2  refused"), first + 2);
+    assert_eq!(row("\u{2514} ? program__3  unclear"), first + 3);
+    assert!(row("later  running") > first + 3);
+    // What waits at the page of arbora carries the way to exactly this question.
+    assert!(row("asks  waits for you") < row("https://arbora.example/console/approve/ap-1"));
+    assert!(!text.contains("../x"), "{text}");
+    assert!(!places.folds.is_empty());
 }
 
 /// A scripted other side of the connection.
@@ -206,6 +221,19 @@ impl Peer {
             .await;
     }
 }
+/// The first words of a connection, and the names of the conversations that open on it.
+async fn greeted(peer: &mut Peer, news: &mut mpsc::Receiver<News>, sessions: &[&str]) -> Value {
+    let hello = peer
+        .answer("initialize", json!({"protocolVersion": 1}))
+        .await;
+    assert_eq!(news.recv().await, Some(News::Connected));
+    for (at, name) in sessions.iter().enumerate() {
+        peer.answer("session/new", json!({"sessionId": name})).await;
+        let (tab, session) = (at as u64 + 1, (*name).to_owned());
+        assert_eq!(news.recv().await, Some(News::Opened { tab, session }));
+    }
+    hello
+}
 fn connected() -> (Peer, mpsc::Sender<Wish>, mpsc::Receiver<News>) {
     let (here, there) = tokio::io::duplex(64 * 1024);
     let (reader, writer) = tokio::io::split(here);
@@ -225,19 +253,12 @@ async fn one_connection_keeps_conversations_apart_and_survives_unknown_news() {
         let folder = std::env::temp_dir();
         wishes.send(Wish::Open { tab, folder }).await.unwrap();
     }
-    let hello = peer
-        .answer("initialize", json!({"protocolVersion": 1}))
-        .await;
+    let hello = greeted(&mut peer, &mut news, &["one", "two"]).await;
     let can = &hello["params"]["clientCapabilities"];
     assert_eq!(
         (&can["terminal"], &can["_meta"]["arbora"]["fileSearch"]),
         (&json!(true), &json!(true))
     );
-    for (tab, name) in [(1, "one"), (2, "two")] {
-        peer.answer("session/new", json!({"sessionId": name})).await;
-        let session = name.to_owned();
-        assert_eq!(news.recv().await, Some(News::Opened { tab, session }));
-    }
     peer.note(
         "one",
         json!({"sessionUpdate": "of_a_later_version", "x": 1}),
@@ -271,13 +292,12 @@ async fn a_yes_after_the_stop_does_nothing() {
     let (mut peer, wishes, mut news) = connected();
     let folder = std::env::temp_dir();
     wishes.send(Wish::Open { tab: 1, folder }).await.unwrap();
-    peer.answer("initialize", json!({})).await;
-    peer.answer("session/new", json!({"sessionId": "s"})).await;
-    news.recv().await;
+    greeted(&mut peer, &mut news, &["s"]).await;
     wishes
         .send(Wish::Say {
             tab: 1,
             text: "go".into(),
+            model: None,
         })
         .await
         .unwrap();
@@ -326,14 +346,14 @@ fn a_message_has_a_byte_limit_and_is_empty_after_it_is_sent() {
 #[test]
 fn a_long_conversation_is_bounded_and_says_so() {
     let mut talk = talk([]);
-    talk.say("the first words".into());
+    talk.talk().say("the first words".into());
     for _ in 0..40 {
         let update = Update::Text("界".repeat(HELD_BYTES / 60));
         talk.receive(News::Update { tab: 1, update });
     }
     let update = Update::Text("the end".into());
     talk.receive(News::Update { tab: 1, update });
-    let texts = talk.entries.iter().map(|entry| match entry {
+    let texts = talk.talk().entries.iter().map(|entry| match entry {
         Entry::Agent(text) => text.len(),
         Entry::Note { text, .. } => {
             assert!(text.contains("not held"), "{text}");
@@ -346,7 +366,9 @@ fn a_long_conversation_is_bounded_and_says_so() {
         held > HELD_BYTES / 2 && held < HELD_BYTES + HELD_BYTES / 8,
         "{held}"
     );
-    assert!(matches!(talk.entries.last(), Some(Entry::Agent(text)) if text.ends_with("the end")));
+    assert!(
+        matches!(talk.talk().entries.last(), Some(Entry::Agent(text)) if text.ends_with("the end"))
+    );
 }
 
 // spec: TUIG-RUNTIME-R011.15.7
@@ -355,13 +377,12 @@ async fn leaving_cancels_and_closes_even_when_nobody_reads_the_news() {
     let (mut peer, wishes, mut news) = connected();
     let folder = std::env::temp_dir();
     wishes.send(Wish::Open { tab: 1, folder }).await.unwrap();
-    peer.answer("initialize", json!({})).await;
-    peer.answer("session/new", json!({"sessionId": "s"})).await;
-    news.recv().await;
+    greeted(&mut peer, &mut news, &["s"]).await;
     wishes
         .send(Wish::Say {
             tab: 1,
             text: "go".into(),
+            model: None,
         })
         .await
         .unwrap();
@@ -395,11 +416,16 @@ async fn a_stop_is_sent_at_once_while_the_queue_of_news_is_full() {
     let (mut peer, wishes, mut news) = connected();
     let folder = std::env::temp_dir();
     wishes.send(Wish::Open { tab: 1, folder }).await.unwrap();
-    peer.answer("initialize", json!({})).await;
-    peer.answer("session/new", json!({"sessionId": "s"})).await;
-    news.recv().await;
+    greeted(&mut peer, &mut news, &["s"]).await;
     let text = "go".into();
-    wishes.send(Wish::Say { tab: 1, text }).await.unwrap();
+    wishes
+        .send(Wish::Say {
+            tab: 1,
+            text,
+            model: None,
+        })
+        .await
+        .unwrap();
     let turn = peer.get().await["id"].clone();
     let word =
         json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "x"}});
@@ -428,13 +454,12 @@ async fn an_answer_to_nothing_ends_the_connection_and_sends_nothing_again() {
     let (mut peer, wishes, mut news) = connected();
     let folder = std::env::temp_dir();
     wishes.send(Wish::Open { tab: 1, folder }).await.unwrap();
-    peer.answer("initialize", json!({})).await;
-    peer.answer("session/new", json!({"sessionId": "s"})).await;
-    news.recv().await;
+    greeted(&mut peer, &mut news, &["s"]).await;
     wishes
         .send(Wish::Say {
             tab: 1,
             text: "go".into(),
+            model: None,
         })
         .await
         .unwrap();
@@ -444,10 +469,8 @@ async fn an_answer_to_nothing_ends_the_connection_and_sends_nothing_again() {
     let why = "Arbora answered a request that was not made";
     assert_eq!(news.recv().await, Some(News::Lost(why.to_owned())));
     let mut talk = talk([News::Lost(why.to_owned())]);
-    assert_eq!(
-        (talk.lost.clone(), talk.say("again".into())),
-        (Some(why.to_owned()), None)
-    );
+    let again = talk.talk().say("again".into());
+    assert_eq!((talk.lost.clone(), again), (Some(why.to_owned()), None));
     assert_eq!(peer.get().await["method"], "session/cancel");
     assert_eq!(peer.get().await["method"], "session/close");
 }

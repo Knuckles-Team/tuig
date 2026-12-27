@@ -579,8 +579,8 @@ def _production_sources() -> dict[str, str]:
     """Each production src module with its `#[cfg(test)]` items blanked."""
     test_only = _test_only_modules()
     return {
-        path.name: _strip_cfg_test(path.read_text())
-        for path in sorted(NATIVE_SRC.glob("*.rs"))
+        path.relative_to(NATIVE_SRC).as_posix(): _strip_cfg_test(path.read_text())
+        for path in sorted(NATIVE_SRC.rglob("*.rs"))
         if path.name not in test_only
     }
 
@@ -719,7 +719,7 @@ def test_native_function_size():
 @pytest.mark.spec("TUIG-RUNTIME-R015.2")
 def test_native_cli_complexity():
     sources = _production_sources()
-    # The processor is cli.rs in full plus the argument helpers in main.rs.
+    # The processor is cli.rs in full plus the argument helpers in main.rs and launch.rs.
     cli_over = [
         f"cli.rs:{fn}: cyc {cyc}"
         for fn, _line, _lines, cyc, _nest in _fn_metrics(sources["cli.rs"])
@@ -740,7 +740,7 @@ def test_native_cli_complexity():
     ]
     main_over = [
         f"main.rs:{fn}: cyc {cyc}"
-        for fn, cyc in _pinned_functions(sources["main.rs"], helpers)
+        for fn, cyc in _pinned_functions(sources["main.rs"] + sources["launch.rs"], helpers)
         if cyc > MAX_CYCLOMATIC
     ]
     assert not main_over, f"argument helpers over cyclomatic {MAX_CYCLOMATIC}: {main_over}"
@@ -797,8 +797,8 @@ def test_native_client_complexity():
 def test_native_event_handler_complexity():
     sources = _production_sources()
     handlers = [
-        ("session.rs", ["event_loop", "key_event"]),
-        ("main.rs", ["route_mouse"]),
+        ("desk.rs", ["frames", "event", "act"]),
+        ("work/input.rs", ["event", "on_key", "on_mouse", "click"]),
     ]
     over = []
     for file, names in handlers:
@@ -819,15 +819,15 @@ def test_native_event_handler_complexity():
 @pytest.mark.spec("TUIG-RUNTIME-R015.6")
 def test_native_composer_complexity():
     sources = _production_sources()
-    composer = sources["composer.rs"]
+    composer = sources["work/input.rs"] + sources["work/draft.rs"]
     over = [
-        f"composer.rs:{fn}: cyc {cyc}"
+        f"message box: {fn}: cyc {cyc}"
         for fn, _line, _lines, cyc, _nest in _fn_metrics(composer)
         if cyc > MAX_CYCLOMATIC
     ]
     assert not over, f"composer functions over cyclomatic {MAX_CYCLOMATIC}: {over}"
-    pinned = _pinned_functions(composer, ["key", "paste"])
-    assert {"key", "paste"} <= {name for name, _cyc in pinned}
+    pinned = _pinned_functions(composer, ["at_draft", "edit", "insert"])
+    assert {"at_draft", "edit", "insert"} <= {name for name, _cyc in pinned}
     # Counterexample: a 12-branch composer key handler must be flagged.
     counter = "fn key(code: u32) -> u32 {\n"
     counter += "".join(f"    if code == {i} {{ out += 1; }}\n" for i in range(12))

@@ -4,10 +4,11 @@ use serde_json::{Value, json};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use std::time::Duration;
-use tuig_native::folder::danger::of_command;
+use tuig_native::folder::danger::{of_change, of_command};
 use tuig_native::folder::host::{Act, Host};
 use tuig_native::folder::place::text_digest;
 use tuig_native::folder::question::{Answer, Question};
+use tuig_native::folder::steps::Step;
 
 struct Folder(PathBuf);
 impl Folder {
@@ -184,7 +185,7 @@ fn a_yes_for_the_session_covers_plain_edits_in_the_folder_only() {
         (".env", "changes a file with secrets"),
         (
             ".git/hooks/pre-commit",
-            "changes what the repository runs by itself",
+            "changes what programs or agents follow by themselves",
         ),
     ] {
         let acts = host.request(json!(5), WRITE, &write(path, None, "x"));
@@ -455,4 +456,285 @@ fn a_question_names_what_a_command_can_do() {
     ] {
         assert!(of_command(line, folder).is_empty(), "{line}");
     }
+}
+
+// spec: TUIG-RUNTIME-R011.8
+#[test]
+fn a_denied_unknown_or_malformed_step_does_nothing() {
+    let folder = Folder::new("denied");
+    folder.write("a.txt", "before");
+    let mut host = folder.host();
+    let create = "terminal/create";
+    for (method, params) in [
+        (WRITE, write("a.txt", Some("before"), "after")),
+        (create, json!({"command": "touch", "args": ["made"]})),
+    ] {
+        let number = asked(&host.request(json!(1), method, &params)[0]).number;
+        let no = host.answer(number, Answer::No);
+        assert_eq!(reason(&no[0]), "APPROVAL_DENIED");
+    }
+    for (method, params) in [
+        ("session/other", json!({})),
+        (WRITE, json!({"path": "a.txt"})),
+        (WRITE, json!({"path": "../b.txt", "content": "x"})),
+        (create, json!({})),
+        (create, json!({"command": "touch", "args": [1]})),
+        (create, json!({"command": "touch", "cwd": ".."})),
+        ("terminal/output", json!({"terminalId": "nope"})),
+        ("fs/read_text_file", json!({})),
+    ] {
+        let acts = host.request(json!(2), method, &params);
+        assert!(!reason(&acts[0]).is_empty(), "{method} {params}");
+    }
+    assert_eq!(folder.text("a.txt"), "before");
+    assert!(!folder.0.join("made").exists());
+}
+
+// spec: TUIG-RUNTIME-R031
+#[test]
+fn a_question_of_a_connector_shows_the_whole_call() {
+    let folder = Folder::new("connector");
+    let mut host = folder.host();
+    let whole = "shop.order\n{\"item\": \"tea\u{202e}\", \"count\": 2}";
+    let text = json!({"type": "content", "content": {"type": "text", "text": whole}});
+    let call = json!({"toolCallId": "c9", "title": "shop.order", "content": [text]});
+    let about = json!({"arbora": {"digest": "d", "kind": "connector", "money": true,
+        "why": "pays for something"}});
+    let params = json!({"toolCall": call, "options": [
+        {"optionId": "reject", "kind": "reject_once", "name": "No"},
+        {"optionId": "allow_once", "kind": "allow_once", "name": "Yes, once"},
+        {"optionId": "allow_always", "kind": "allow_always",
+         "name": "Yes, for shop.order in this session"},
+    ], "_meta": about});
+    let acts = host.request(json!(1), ASK, &params);
+    let question = asked(&acts[0]);
+    assert!(question.money && question.dangers == ["pays for something"]);
+    let scope = question.scope.as_deref();
+    assert_eq!(scope, Some("for shop.order in this session"));
+    let Step::Call { whole: shown, .. } = &question.step else {
+        panic!("not a call")
+    };
+    assert_eq!(shown, whole);
+    let yes = host.answer(question.number, Answer::Session);
+    let outcome = &sent(&yes[0])["result"]["outcome"];
+    assert_eq!(outcome["optionId"], "allow_always");
+    // This yes is about the call, so an edit in the folder still asks.
+    assert!(!host.edits_allowed());
+    asked(&host.request(json!(2), WRITE, &write("new.txt", None, "x"))[0]);
+}
+
+// spec: TUIG-RUNTIME-R031
+#[test]
+fn a_link_to_a_file_with_secrets_is_asked_about() {
+    let folder = Folder::new("link");
+    folder.write(".env", "KEY=hidden");
+    symlink(folder.0.join(".env"), folder.0.join("notes.txt")).unwrap();
+    let mut host = folder.host();
+    // The mode of arbora saw a plain name, so it can not have answered for the secret.
+    host.accept_bypass(true);
+    let read = "fs/read_text_file";
+    let acts = host.request(json!(1), read, &json!({"path": "notes.txt"}));
+    let question = asked(&acts[0]);
+    assert_eq!(question.dangers, ["reads a file with secrets"]);
+    assert_eq!(question.scope, None);
+    let no = host.answer(question.number, Answer::No);
+    assert_eq!(reason(&no[0]), "APPROVAL_DENIED");
+}
+
+// spec: TUIG-RUNTIME-R026.1
+#[test]
+fn a_step_of_the_bypass_runs_only_where_the_person_accepted_it() {
+    let folder = Folder::new("bypass");
+    let mut host = folder.host();
+    let mut step = write("a.txt", None, "x");
+    step["_meta"]["arbora"]["bypass"] = json!(true);
+    let acts = host.request(json!(1), WRITE, &step);
+    host.answer(asked(&acts[0]).number, Answer::No);
+    host.accept_bypass(true);
+    let done = host.request(json!(2), WRITE, &step);
+    assert!(sent(&done[0]).get("result").is_some());
+    assert_eq!(folder.text("a.txt"), "x");
+    // A step without the word of arbora, and a way out of the folder, stay as they were.
+    asked(&host.request(json!(3), WRITE, &write("b.txt", None, "x"))[0]);
+    let mut out = write("../out.txt", None, "x");
+    out["_meta"]["arbora"]["bypass"] = json!(true);
+    assert!(!reason(&host.request(json!(4), WRITE, &out)[0]).is_empty());
+}
+
+// spec: TUIG-RUNTIME-R011.15.6
+#[test]
+fn a_change_names_what_follows_the_file() {
+    for (path, danger) in [
+        ("src/main.rs", None),
+        ("docs/notes.md", None),
+        ("Cargo.toml", Some("follow by themselves")),
+        (".github/workflows/ci.yml", Some("follow by themselves")),
+        ("AGENTS.md", Some("follow by themselves")),
+        ("deploy/server.key", Some("a file with secrets")),
+    ] {
+        let found = of_change(path).join(", ");
+        assert_eq!(found.is_empty(), danger.is_none(), "{path}: {found}");
+        assert!(
+            found.contains(danger.unwrap_or_default()),
+            "{path}: {found}"
+        );
+    }
+}
+
+// spec: TUIG-RUNTIME-R011.4
+#[test]
+fn a_write_shows_its_change_first_and_happens_once_after_a_yes() {
+    let folder = Folder::new("shown");
+    folder.write("note.txt", "old\n");
+    let mut host = folder.host();
+    let change = write("note.txt", Some("old\n"), "new\n");
+    for (answer, text) in [(Answer::No, "old\n"), (Answer::Once, "new\n")] {
+        let acts = host.request(json!(1), WRITE, &change);
+        let question = asked(&acts[0]);
+        let Step::Change { before, after, .. } = &question.step else {
+            panic!("not a change")
+        };
+        assert_eq!(
+            (before.as_deref(), after.as_str()),
+            (Some("old\n"), "new\n")
+        );
+        assert_eq!(
+            folder.text("note.txt"),
+            "old\n",
+            "nothing happens before the answer"
+        );
+        host.answer(question.number, answer);
+        assert_eq!(folder.text("note.txt"), text);
+        assert!(
+            host.answer(question.number, Answer::Once).is_empty(),
+            "it counts once"
+        );
+    }
+    // The file that the person saw is not there any more, so the yes does nothing.
+    let acts = host.request(
+        json!(2),
+        WRITE,
+        &write("note.txt", Some("new\n"), "stale\n"),
+    );
+    folder.write("note.txt", "changed elsewhere\n");
+    let done = host.answer(asked(&acts[0]).number, Answer::Once);
+    assert_eq!(reason(&done[0]), "FILE_CHANGED");
+    assert_eq!(folder.text("note.txt"), "changed elsewhere\n");
+}
+
+// spec: TUIG-RUNTIME-R011.5
+#[tokio::test]
+async fn a_command_shows_its_line_folder_and_danger_before_it_runs() {
+    let folder = Folder::new("line");
+    folder.write("src/a", "");
+    let mut host = folder.host();
+    let params = json!({"command": "touch ran && rm a", "cwd": "src"});
+    let acts = host.request(json!(1), "terminal/create", &params);
+    let question = asked(&acts[0]);
+    assert_eq!(question.place, "src");
+    assert_eq!(question.dangers, ["deletes files"]);
+    let shown = matches!(&question.step, Step::Run { line, .. } if line == "touch ran && rm a");
+    assert!(shown, "{question:?}");
+    assert!(!folder.0.join("src/ran").exists());
+    host.answer(question.number, Answer::No);
+    assert!(!folder.0.join("src/ran").exists());
+    let name = started(&mut host, params).await;
+    assert_eq!(ended(&mut host, &name).await["exitCode"], 0);
+    assert!(folder.0.join("src/ran").exists() && !folder.0.join("src/a").exists());
+}
+
+// spec: TUIG-RUNTIME-R011.6
+#[tokio::test]
+async fn output_is_there_while_the_command_runs() {
+    let folder = Folder::new("stream");
+    let mut host = folder.host();
+    let line = json!({"command": "printf one; sleep 1; printf two"});
+    let name = started(&mut host, line).await;
+    let mut seen = output(&mut host, &name);
+    for _ in 0..100 {
+        if seen["output"] == "one" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        seen = output(&mut host, &name);
+    }
+    assert_eq!(
+        (&seen["output"], &seen["exitStatus"]),
+        (&json!("one"), &Value::Null)
+    );
+    ended(&mut host, &name).await;
+    assert_eq!(output(&mut host, &name)["output"], "onetwo");
+}
+
+// spec: TUIG-RUNTIME-R011.7
+#[test]
+fn a_connection_that_comes_back_grants_nothing() {
+    let folder = Folder::new("resume");
+    folder.write("note.txt", "old");
+    let mut host = folder.host();
+    let change = write("note.txt", Some("old"), "new");
+    let number = asked(&host.request(json!(1), WRITE, &change)[0]).number;
+    assert!(host.detached());
+    assert!(host.answer(number, Answer::Once).is_empty());
+    assert_eq!(folder.text("note.txt"), "old");
+    // Arbora asks again, and the same change stands there without an answer.
+    let acts = host.request(json!(2), WRITE, &change);
+    assert_eq!(folder.text("note.txt"), "old");
+    host.answer(asked(&acts[0]).number, Answer::Once);
+    assert_eq!(folder.text("note.txt"), "new");
+}
+
+// spec: TUIG-RUNTIME-R011.10
+#[test]
+fn every_refusal_has_its_reason_and_no_effect() {
+    let folder = Folder::new("refusals");
+    folder.write("note.txt", "old");
+    folder.write("raw", "a\0b");
+    let mut host = folder.host();
+    let read = "fs/read_text_file";
+    for (method, params, wanted) in [
+        (WRITE, write("../out.txt", None, "x"), "PATH_OUTSIDE_ROOT"),
+        (WRITE, write("note.txt", Some("other"), "x"), "FILE_CHANGED"),
+        (read, json!({"path": "none"}), "NOT_FOUND"),
+        (read, json!({"path": "raw"}), "NOT_TEXT"),
+        ("session/other", json!({}), "CAPABILITY_NOT_GRANTED"),
+    ] {
+        let acts = host.request(json!(7), method, &params);
+        let answer = sent(&acts[0]);
+        assert_eq!(
+            (&answer["id"], reason(&acts[0])),
+            (&json!(7), wanted),
+            "{params}"
+        );
+        assert_eq!(answer["error"]["message"], wanted);
+        assert!(answer.get("result").is_none());
+    }
+    assert_eq!(folder.text("note.txt"), "old");
+    assert!(!folder.0.parent().unwrap().join("out.txt").exists());
+    assert!(
+        Host::new("s", &folder.0.join("gone")).is_err(),
+        "no folder, no conversation"
+    );
+}
+
+// spec: TUIG-RUNTIME-R011.11
+#[test]
+fn the_record_of_decisions_has_names_and_no_file_text() {
+    let folder = Folder::new("record");
+    folder.write("note.txt", "old-secret-body");
+    let mut host = folder.host();
+    let change = write("note.txt", Some("old-secret-body"), "new-secret-body");
+    let number = asked(&host.request(json!(1), WRITE, &change)[0]).number;
+    host.answer(number, Answer::Once);
+    let record = host.evidence();
+    for words in [
+        "Session: s",
+        "Method: fs/write_text_file",
+        "note.txt",
+        "Decision: Approve",
+        "Decided by: person",
+    ] {
+        assert!(record.contains(words), "{record}");
+    }
+    assert!(!record.contains("secret-body"), "{record}");
 }

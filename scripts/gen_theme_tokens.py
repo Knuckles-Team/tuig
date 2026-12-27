@@ -5,10 +5,9 @@ The canonical source is the published ``@knuckles-team/arbora-design-tokens``
 package, pinned at an exact version (TUIG-RUNTIME-R008.5). This script
 downloads the pinned tarball from the npm registry, verifies it against the
 sha512 integrity pinned in ``scripts/arbora-design-tokens.lock.json``, and
-reads three dark-theme values from the package's terminal export: the
-foreground, the background and the chart-1 accent the canopy border paints
-with. The other baseline themes are registered historical palettes and stay
-literals in presentation.rs.
+reads the roles of the canopy palette, dark and light, from the package's
+terminal export. The other themes are registered historical palettes and stay
+literals in work/look.rs.
 
 Usage:
   python3 scripts/gen_theme_tokens.py          write native/tuig/src/theme_tokens.rs
@@ -31,11 +30,25 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = Path(__file__).with_name("arbora-design-tokens.lock.json")
 OUTPUT_PATH = ROOT / "native" / "tuig" / "src" / "theme_tokens.rs"
 
-# Each canopy constant reads one terminal-export role's dark-theme value.
-CANOPY_TOKENS: dict[str, tuple[str, str]] = {
-    "CANOPY_FOREGROUND": ("foreground", "Canopy text: the package's dark-theme foreground."),
-    "CANOPY_BACKGROUND": ("background", "Canopy ground: the package's dark-theme background."),
-    "CANOPY_BORDER": ("chart-1", "Canopy border accent: the package's dark-theme chart-1."),
+# Each canopy constant reads one role of the terminal export: what it is for, the role in
+# the dark theme, and the role in the light theme where another one is readable there.
+CANOPY_TOKENS: dict[str, tuple[str, str, str]] = {
+    "FOREGROUND": ("text", "foreground", "foreground"),
+    "BACKGROUND": ("ground", "background", "background"),
+    "BORDER": ("border accent and headings", "chart-1", "chart-1"),
+    "PANEL": ("ground of code and of the person's words", "card", "card"),
+    "RAISED": ("ground of a list over the screen", "popover", "popover"),
+    "LINE": ("quiet line", "border", "border"),
+    "MUTED": ("text beside the text", "muted-foreground", "muted-foreground"),
+    "PERSON": ("words of the person", "status-info", "status-info"),
+    "AGENT": ("mark of the agent", "primary", "chart-1"),
+    "THOUGHT": ("thinking", "chart-5", "chart-5"),
+    "TOOL": ("tool calls and links", "ring", "ring"),
+    "GOOD": ("what is done", "status-success", "status-success"),
+    "WARNING": ("what waits for the person", "status-warning", "status-warning"),
+    "BAD": ("what failed", "destructive", "destructive"),
+    "ADDED": ("ground of an added line", "status-success-surface", "status-success-surface"),
+    "REMOVED": ("ground of a removed line", "status-danger-surface", "status-danger-surface"),
 }
 
 HEADER = """\
@@ -91,24 +104,30 @@ def fetch_payload(path: Path = LOCK_PATH) -> dict[str, dict[str, str]]:
     return document
 
 
-def dark_value(payload: dict[str, dict[str, str]], role: str) -> str:
-    """One role's dark-theme value as a 0xRRGGBB literal."""
+def role_value(payload: dict[str, dict[str, str]], role: str, theme: str) -> str:
+    """One role's value in ``theme`` as a 0xRRGGBB literal."""
     token = payload.get(role)
     if not isinstance(token, dict):
         raise ValueError(f"the design-token terminal payload has no {role} role")
-    value = token.get("dark")
+    value = token.get(theme)
     if not isinstance(value, str) or not value.startswith("#") or len(value) != 7:
-        raise ValueError(f"role {role} has no dark hex value")
+        raise ValueError(f"role {role} has no {theme} hex value")
     return "0x" + value[1:].lower()
 
 
 def render(payload: dict[str, dict[str, str]] | None = None) -> str:
-    """Render the deterministic Rust module consumed by presentation.rs."""
+    """Render the deterministic Rust module consumed by work/look.rs."""
     if payload is None:
         payload = fetch_payload()
     blocks = []
-    for name, (role, summary) in CANOPY_TOKENS.items():
-        blocks.append(f"/// {summary}\npub const {name}: u32 = {dark_value(payload, role)};")
+    for theme, prefix in (("dark", "CANOPY"), ("light", "CANOPY_LIGHT")):
+        for name, (summary, dark, light) in CANOPY_TOKENS.items():
+            role = dark if theme == "dark" else light
+            value = role_value(payload, role, theme)
+            blocks.append(
+                f"/// Canopy {summary}: the package's {theme}-theme {role}.\n"
+                f"pub const {prefix}_{name}: u32 = {value};"
+            )
     return HEADER + "\n" + "\n\n".join(blocks) + "\n"
 
 

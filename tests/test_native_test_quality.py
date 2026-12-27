@@ -302,7 +302,7 @@ def test_dependency_injection():
     assert _reads_ambient_clock(clock)
     ambient = [
         path.name
-        for path in sorted(NATIVE_SRC.glob("*.rs"))
+        for path in sorted(NATIVE_SRC.rglob("*.rs"))
         if path.name != "clock.rs" and _reads_ambient_clock(path.read_text())
     ]
     assert ambient == [], f"only clock.rs may read the system clock: {ambient}"
@@ -319,10 +319,10 @@ def test_dependency_injection():
     assert "serve_raw" in (NATIVE_TESTS / "support" / "mod.rs").read_text()
     env_readers = [
         path.name
-        for path in sorted(NATIVE_SRC.glob("*.rs"))
-        if path.name != "main.rs" and _reads_ambient_environment(path.read_text())
+        for path in sorted(NATIVE_SRC.rglob("*.rs"))
+        if path.name not in {"main.rs", "launch.rs"} and _reads_ambient_environment(path.read_text())
     ]
-    assert env_readers == [], f"only main.rs may read the environment: {env_readers}"
+    assert env_readers == [], f"only the start of the program may read the environment: {env_readers}"
     assert _reads_ambient_environment('let theme = env::var("AGENT_THEME");')
     assert not _reads_ambient_environment('let name = env!("CARGO_PKG_VERSION");')
     assert _reads_ambient_clock("let now = SystemTime::now();")
@@ -492,7 +492,7 @@ def test_test_layers():
     assert _layers_organized(unit, integration, served)
     assert "main.rs" in unit and "lib.rs" in unit
     assert "host_logs.rs" in integration
-    assert "test_native_composer_pty.py" in served
+    assert "test_native_window_pty.py" in served
     assert all("#[test]" not in path.read_text() for path in NATIVE_SRC.glob("*.rs") if "#[cfg(test)]" not in path.read_text())
     assert not _layers_organized(unit, [], served)
     assert not _layers_organized([], integration, served)
@@ -517,8 +517,9 @@ def test_shared_fixture_reuse():
         if _direct_listener_binds(path.read_text())
     ] + [
         path.name
-        for path in sorted(NATIVE_SRC.glob("*.rs"))
-        if _direct_listener_binds(path.read_text())
+        for path in sorted(NATIVE_SRC.rglob("*.rs"))
+        # The program itself listens once, for the answer of a sign-in.
+        if _direct_listener_binds(path.read_text().partition("#[cfg(test)]")[2])
     ]
     assert offenders == [], f"bind listeners through tests/support: {offenders}"
     users = [

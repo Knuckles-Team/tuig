@@ -13,7 +13,7 @@ ROOT = Path(__file__).parents[1]
 NATIVE_SRC = ROOT / "native/tuig/src"
 NATIVE_TESTS = ROOT / "native/tuig/tests"
 
-_FORBIDDEN_PRESENTATION_USE = re.compile(r"\b(ArboraClient|reqwest|hyper|tokio::net|tuig_native)\b")
+_FORBIDDEN_PRESENTATION_USE = re.compile(r"\b(ArboraClient|reqwest|hyper|tokio::net|tuig_native::(?!work::look\b)\w+)\b")
 
 
 def _use_lines(source: str) -> list[str]:
@@ -31,6 +31,7 @@ def test_presentation_adapter_boundary():
     assert _presentation_is_separate(source)
     assert not _presentation_is_separate("use crate::ArboraClient;\n" + source)
     assert not _presentation_is_separate("use reqwest::Client;\n" + source)
+    assert not _presentation_is_separate("use tuig_native::door::access::Access;\n" + source)
 
 
 def _public_modules(lib: str) -> list[str]:

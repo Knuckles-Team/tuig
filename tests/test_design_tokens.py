@@ -87,9 +87,11 @@ def test_canopy_constants_are_the_package_dark_values() -> None:
     module = _generator()
     payload = module.fetch_payload()
     rendered = module.render(payload)
-    for name, (role, _summary) in module.CANOPY_TOKENS.items():
-        expected = f"pub const {name}: u32 = {module.dark_value(payload, role)};"
-        assert expected in rendered
+    for name, (_summary, dark, light) in module.CANOPY_TOKENS.items():
+        for prefix, role, theme in [("", dark, "dark"), ("LIGHT_", light, "light")]:
+            constant = f"CANOPY_{prefix}{name}"
+            value = module.role_value(payload, role, theme)
+            assert f"pub const {constant}: u32 = {value};" in rendered
     assert payload["foreground"]["dark"] == "#f1f5eb"
     assert payload["background"]["dark"] == "#121c17"
     assert payload["chart-1"]["dark"] == "#adc99f"
@@ -108,7 +110,7 @@ def test_no_panel_file_carries_a_raw_canopy_value() -> None:
     values = re.findall(r"pub const \w+: u32 = 0x([0-9a-f]{6});", generated)
     assert values, "the generated module carries no constants to scan for"
     offenders: list[str] = []
-    for path in sorted(SRC_DIR.glob("*.rs")):
+    for path in sorted(SRC_DIR.rglob("*.rs")):
         if path == MODULE_PATH:
             continue
         text = path.read_text(encoding="utf-8")

@@ -36,12 +36,7 @@ def test_committed_gallery_has_matching_provenance_and_safe_svg():
     assets = root / "docs/assets/native"
     manifest = json.loads((assets / "manifest.json").read_text())
     assert manifest["synthetic"] is True
-    assert len(manifest["screens"]) == 6
-    for name, digest in manifest["fixtures"].items():
-        assert (
-            hashlib.sha256((root / "tests/fixtures" / name).read_bytes()).hexdigest()
-            == digest
-        )
+    assert len(manifest["screens"]) == 5
     for screen in manifest["screens"]:
         raw = (assets / screen["file"]).read_bytes()
         assert hashlib.sha256(raw).hexdigest() == screen["sha256"]
@@ -57,15 +52,11 @@ def test_committed_gallery_has_matching_provenance_and_safe_svg():
             )
 
 
-@pytest.mark.spec("TUIG-RUNTIME-R008.3", "TUIG-RUNTIME-R010.12.1", "TUIG-RUNTIME-R016")
+@pytest.mark.spec("TUIG-RUNTIME-R008.3", "TUIG-RUNTIME-R016")
 @pytest.mark.skipif(
     not os.environ.get("TUI_NATIVE_TEST_BINARY"),
     reason="Requires compiled native binary",
 )
 def test_actual_native_gallery_capture(tmp_path):
     receipt = capture(Path(os.environ["TUI_NATIVE_TEST_BINARY"]), tmp_path, "0" * 40)
-    assert len(receipt["screens"]) == 6
-    assert any(
-        request["path"] == "/api/v1/ops/runs.execution_graph"
-        for request in receipt["requests"]
-    )
+    assert len(receipt["screens"]) == 5

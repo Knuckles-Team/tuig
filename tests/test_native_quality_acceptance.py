@@ -97,7 +97,9 @@ def _full_tree_gates(workflow: dict) -> bool:
 
 @pytest.mark.spec("TUIG-RUNTIME-R015.56")
 def test_native_structural_limits_measured_over_full_tree():
-    tracked = {path.name for path in NATIVE_SRC.glob("*.rs")}
+    tracked = {
+        path.relative_to(NATIVE_SRC).as_posix() for path in NATIVE_SRC.rglob("*.rs")
+    }
     measured = set(_production_sources()) | _test_only_modules()
     assert tracked and _measured_all(tracked, measured)
     assert not _measured_all(tracked, measured - {"main.rs"})
@@ -145,7 +147,7 @@ def _binary_modules(main: str) -> list[str]:
         match.group(1)
         for index, line in enumerate(lines)
         if (match := re.match(r"mod (\w+);", line))
-        and not (index and lines[index - 1].startswith("#["))
+        and not (index and lines[index - 1] == "#[cfg(test)]")
     ]
 
 
@@ -155,7 +157,7 @@ def test_native_module_boundaries_and_responsibility_map():
     assert _seam_violations(sources) == []
     architecture = (ROOT / "docs" / "architecture.md").read_text()
     binary = _binary_modules(sources["main.rs"])
-    assert len(binary) >= 10
+    assert len(binary) >= 9
     undocumented = [name for name in binary if f"`{name}`" not in architecture]
     assert undocumented == []
     assert _seam_violations({"x_view.rs": "use reqwest::Client;\n"}) == [

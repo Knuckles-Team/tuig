@@ -383,7 +383,7 @@ pub fn completed(result: &Value) -> Result<(), &'static str> {
 /// workspace root. Every other method is refused here: write and
 /// terminal effects require the Arbora approval exchange. The granted
 /// scope is the producer grant held by the session view; the handler
-/// cannot widen it, and no trust-mode bypass skips containment.
+/// cannot widen it, and no mode of approval skips containment.
 // spec: TUIG-RUNTIME-R011.2
 pub fn serve_local_read(
     view: &CodingSessionView,

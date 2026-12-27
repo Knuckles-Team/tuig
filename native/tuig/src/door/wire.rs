@@ -32,6 +32,8 @@ pub struct Refusal {
     pub reason: Option<String>,
     pub setting: Option<String>,
     pub cause: Option<String>,
+    /// What this person can choose instead.
+    pub allowed: Vec<String>,
     /// How long to wait before the same is asked again, when that can help.
     pub wait: Option<Duration>,
     /// What waits for the person instead of being done: the plan of the call.
@@ -55,10 +57,17 @@ impl Refusal {
             reason: said("reason"),
             setting: said("setting"),
             cause: said("cause"),
+            allowed: names(&error["data"]["allowed"]),
             wait: None,
             plan: None,
         }
     }
+}
+
+/// The names in a list, without what is no name.
+pub fn names(list: &Value) -> Vec<String> {
+    let all = list.as_array().into_iter().flatten();
+    all.filter_map(Value::as_str).map(str::to_owned).collect()
 }
 
 impl Incoming {

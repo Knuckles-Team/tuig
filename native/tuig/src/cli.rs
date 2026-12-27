@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 // contract: TUIG-RUNTIME-R002.1.3
 pub fn arguments(args: &[OsString]) -> Result<(bool, Vec<OsString>), &'static str> {
@@ -68,6 +69,78 @@ pub fn continuation(
     Ok((context, remaining))
 }
 
+/// What a window starts with.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Window {
+    pub folder: Option<PathBuf>,
+    pub prompt: Option<String>,
+    /// Go on with the newest conversation of the folder.
+    pub resume: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignIn {
+    In,
+    Out,
+}
+
+pub fn sign_in(args: &[OsString]) -> Result<Option<SignIn>, &'static str> {
+    let wanted = match args.first().and_then(|flag| flag.to_str()) {
+        Some("--sign-in") => SignIn::In,
+        Some("--sign-out") => SignIn::Out,
+        _ => return Ok(None),
+    };
+    if args.len() > 1 {
+        return Err("--sign-in and --sign-out take no other argument");
+    }
+    Ok(Some(wanted))
+}
+
+/// Whether the arguments name one task or context, whose state is printed.
+pub fn is_about_a_task(args: &[OsString]) -> bool {
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        if arg == "--observe-task" || arg == "--continue" {
+            return true;
+        }
+        if value_flag(arg) {
+            args.next();
+        }
+    }
+    false
+}
+
+/// The folder, the first message and whether to go on with an earlier conversation.
+pub fn window(args: &[OsString]) -> Result<Window, &'static str> {
+    let mut window = Window::default();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        if arg == "--prompt" && window.prompt.is_none() {
+            window.prompt = Some(first_message(args.next())?);
+        } else if arg == "--resume" && !window.resume {
+            window.resume = true;
+        } else if window.folder.is_none() && !arg.to_string_lossy().starts_with('-') {
+            window.folder = Some(known_folder(arg)?);
+        } else {
+            return Err("Unknown argument; tuig --help shows the known ones");
+        }
+    }
+    Ok(window)
+}
+
+fn first_message(text: Option<&OsString>) -> Result<String, &'static str> {
+    let text = text.and_then(|text| text.to_str());
+    let fits = |text: &&str| !text.trim().is_empty() && text.len() <= 65_536;
+    let text = text.filter(fits).map(str::to_owned);
+    text.ok_or("Prompt must contain text and be at most 65536 bytes")
+}
+
+fn known_folder(name: &OsString) -> Result<PathBuf, &'static str> {
+    let folder = std::fs::canonicalize(name).ok();
+    let folder = folder.filter(|folder| folder.is_dir());
+    folder.ok_or("The folder does not exist")
+}
+
 fn value_flag(arg: &OsString) -> bool {
     arg == "--prompt" || arg == "--observe-task" || arg == "--workspace-root"
 }
@@ -98,6 +171,36 @@ mod tests {
     use super::*;
     fn args(values: &[&str]) -> Vec<OsString> {
         values.iter().map(OsString::from).collect()
+    }
+
+    // spec: TUIG-RUNTIME-R029
+    #[test]
+    fn a_window_starts_with_a_folder_and_words_or_an_earlier_conversation() {
+        assert_eq!(window(&[]), Ok(Window::default()));
+        let folder = std::env::temp_dir().canonicalize().unwrap();
+        let named = args(&[folder.to_str().unwrap(), "--prompt", "--resume"]);
+        assert_eq!(
+            window(&named),
+            Ok(Window {
+                folder: Some(folder),
+                prompt: Some("--resume".to_owned()),
+                resume: false,
+            })
+        );
+        assert!(window(&args(&["--resume"])).unwrap().resume);
+        for wrong in [
+            vec!["--prompt"],
+            vec!["--prompt", " "],
+            vec!["--model", "x"],
+            vec!["/not/there"],
+            vec!["--resume", "--resume"],
+        ] {
+            assert!(window(&args(&wrong)).is_err(), "{wrong:?}");
+        }
+        assert_eq!(sign_in(&args(&["--sign-in"])), Ok(Some(SignIn::In)));
+        assert!(sign_in(&args(&["--sign-out", "x"])).is_err());
+        assert!(is_about_a_task(&args(&["--observe-task", "t"])));
+        assert!(!is_about_a_task(&args(&["--prompt", "--observe-task"])));
     }
 
     // spec: TUIG-RUNTIME-R012.1.3.1

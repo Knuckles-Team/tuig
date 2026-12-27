@@ -42,7 +42,8 @@ fn help_is_available_without_runtime_configuration_or_a_terminal() {
             "NO_COLOR",
             "cannot be combined",
             "does not resume chat",
-            "Central task streaming and approvals remain unavailable",
+            "--sign-in",
+            "--resume",
         ] {
             assert!(help.contains(text), "missing help: {text}");
         }
@@ -68,6 +69,6 @@ fn help_does_not_swallow_values_or_invalid_argument_combinations() {
     assert!(prompt.stdout.is_empty());
     assert_eq!(
         String::from_utf8(prompt.stderr).unwrap().trim(),
-        "Submission requires a caller credential"
+        "The window needs a terminal; --headless prints without one"
     );
 }

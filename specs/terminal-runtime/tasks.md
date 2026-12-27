@@ -289,42 +289,62 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: The message starts the next turn.
   - Accept: `cargo test --test work_screen`.
 - [ ] T202 [US1] TUIG-RUNTIME-R026 The person sees the bypass, opens its page and ends it here.
-  - Files: new: `native/tuig/src/work/bypass.rs`, new: `native/tuig/tests/bypass.rs`.
+  - Files: new: `native/tuig/src/work/bypass.rs`, `native/tuig/tests/bypass.rs`.
   - Outcome: The test must show the mode on, its end, the button that ends it and a host that does not allow it.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/bypass.rs::the_mode_is_shown_accepted_once_and_ended`.
-- [ ] T203 [US1] TUIG-RUNTIME-R027 Calls that belong together are shown as one group.
+- [x] T283 [US1] TUIG-RUNTIME-R026.1 The mode is shown, accepted once and ended.
+  - Files: `native/tuig/tests/bypass.rs`.
+  - Outcome: The view must show exactly what `approvals.bypass.get` answers.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/bypass.rs::the_mode_is_shown_accepted_once_and_ended`.
+- [x] T203 [US1] TUIG-RUNTIME-R027 Calls that belong together are shown as one group.
   - Files: `native/tuig/src/door/updates.rs`, `native/tuig/tests/work_screen.rs`.
   - Outcome: The test must show a program with six calls in six states, and one that waits.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/work_screen.rs::a_program_and_its_calls_are_one_group`.
-- [ ] T204 [US1] TUIG-RUNTIME-R029 Work in a folder through the running arbora.
-  - Files: new: `native/tuig/src/door/carrier.rs`, new: `native/tuig/tests/door.rs`.
+- [x] T204 [US1] TUIG-RUNTIME-R029 Work in a folder through the running arbora.
+  - Files: `native/tuig/src/door/carrier.rs`, `native/tuig/tests/door.rs`.
   - Outcome: The conversation must go on after a broken connection without a second effect.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/door.rs::a_broken_connection_goes_on_without_a_second_effect`.
 - [ ] T205 [US1] TUIG-RUNTIME-R030 Conversations can be found, opened again and deleted.
-  - Files: new: `native/tuig/src/work/sessions.rs`, `native/tuig/tests/door.rs`.
+  - Files: `native/tuig/src/work/picker.rs`, `native/tuig/tests/door.rs`.
   - Outcome: The conversation must stand as it was, with its folder.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/door.rs::a_conversation_is_listed_loaded_taken_over_and_deleted`.
-- [ ] T206 [US1] TUIG-RUNTIME-R031 Every question of a run is answered in its place.
+- [x] T284 [US1] TUIG-RUNTIME-R030.1 Earlier conversations are listed, opened and deleted.
+  - Files: `native/tuig/tests/door.rs`, `native/tuig/tests/palette.rs`.
+  - Outcome: The conversation must stand as it was, with its folder.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/door.rs::a_conversation_is_listed_loaded_taken_over_and_deleted`.
+- [x] T206 [US1] TUIG-RUNTIME-R031 Every question of a run is answered in its place.
   - Files: `native/tuig/src/folder/steps.rs`, `native/tuig/tests/folder_host.rs`.
   - Outcome: The answer must reach exactly the call that was shown.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/folder_host.rs::a_question_of_a_connector_shows_the_whole_call`.
-- [ ] T207 [US1] TUIG-RUNTIME-R032 A person signs in from the terminal.
-  - Files: new: `native/tuig/src/sign_in.rs`, new: `native/tuig/tests/sign_in.rs`.
+- [x] T207 [US1] TUIG-RUNTIME-R032 A person signs in from the terminal.
+  - Files: `native/tuig/src/sign_in.rs`, `native/tuig/tests/sign_in.rs`.
   - Outcome: The client must work for a day without a new sign-in while the provider allows it.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/sign_in.rs::a_person_signs_in_and_the_credential_is_renewed`.
 - [ ] T208 [US1] TUIG-RUNTIME-R033 The text of the model is shown as rich text.
-  - Files: new: `native/tuig/src/rich/mod.rs`, new: `native/tuig/tests/rich_text.rs`.
+  - Files: `native/tuig/src/work/rich.rs`, `native/tuig/tests/rich_text.rs`.
   - Outcome: The person must tell the parts of an answer apart at one look.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/rich_text.rs::every_kind_of_text_is_drawn_as_what_it_is`.
+- [x] T285 [US1] TUIG-RUNTIME-R033.1 An answer is drawn by its parts, while it arrives.
+  - Files: `native/tuig/tests/rich_text.rs`.
+  - Outcome: The text in pieces must end as the whole text does, and no part may be lost.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/rich_text.rs::every_kind_of_text_is_drawn_as_what_it_is`.
 - [ ] T209 [US1] TUIG-RUNTIME-R034 Several conversations stand in tabs.
-  - Files: new: `native/tuig/src/work/window.rs`, new: `native/tuig/tests/window.rs`.
+  - Files: `native/tuig/src/work/window.rs`, `native/tuig/tests/window.rs`.
+  - Outcome: The person must see in which tab they are needed, without opening it.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/window.rs::tabs_open_move_close_and_show_who_waits`.
+- [x] T286 [US1] TUIG-RUNTIME-R034.1 Tabs open, close and show who waits.
+  - Files: `native/tuig/tests/window.rs`, `tests/test_native_window_pty.py`.
   - Outcome: The person must see in which tab they are needed, without opening it.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/window.rs::tabs_open_move_close_and_show_who_waits`.
@@ -333,19 +353,39 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: The window must draw no frame while nothing changes.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/motion.rs::a_state_shines_for_a_moment_and_then_rests`.
+- [x] T287 [US1] TUIG-RUNTIME-R035.1 Nothing moves at rest.
+  - Files: `native/tuig/tests/window.rs`.
+  - Outcome: The window must draw no frame while nothing changes.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/window.rs::nothing_moves_at_rest`.
 - [ ] T211 [US1] TUIG-RUNTIME-R036 The colours come from the shared tokens, dark and light.
-  - Files: `native/tuig/src/work/look.rs`, new: `native/tuig/tests/look.rs`.
+  - Files: `native/tuig/src/work/look.rs`, `native/tuig/tests/look.rs`.
+  - Outcome: The person must read every part in each palette, and without colour.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/look.rs::every_role_is_readable_in_every_palette`.
+- [x] T288 [US1] TUIG-RUNTIME-R036.1 Every role is readable in every palette.
+  - Files: `native/tuig/tests/look.rs`.
   - Outcome: The person must read every part in each palette, and without colour.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/look.rs::every_role_is_readable_in_every_palette`.
 - [ ] T212 [US1] TUIG-RUNTIME-R037 Every action is found by its name.
-  - Files: new: `native/tuig/src/work/palette.rs`, new: `native/tuig/tests/palette.rs`.
+  - Files: `native/tuig/src/work/picker.rs`, `native/tuig/tests/palette.rs`.
   - Outcome: The person must reach each action without knowing its key.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/palette.rs::an_entry_writes_text_and_starts_nothing`.
+- [x] T289 [US1] TUIG-RUNTIME-R037.1 Every action of the client is found by its name.
+  - Files: `native/tuig/tests/palette.rs`, `tests/test_native_window_pty.py`.
+  - Outcome: The person must reach each action without knowing its key.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/palette.rs::every_action_has_a_key_and_stands_in_the_list`.
 - [ ] T213 [US1] TUIG-RUNTIME-R038 The person chooses the model by its name.
-  - Files: new: `native/tuig/src/work/models.rs`, `native/tuig/tests/palette.rs`.
+  - Files: `native/tuig/src/work/picker.rs`, `native/tuig/tests/palette.rs`.
   - Outcome: The next run must use the chosen model or say why it does not.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/palette.rs::a_model_is_chosen_from_the_served_list`.
+- [x] T290 [US1] TUIG-RUNTIME-R038.1 A model is chosen from the served list.
+  - Files: `native/tuig/tests/palette.rs`, `native/tuig/tests/door.rs`.
+  - Outcome: The next message must carry the chosen model.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/palette.rs::a_model_is_chosen_from_the_served_list`.
 - [ ] T214 [US1] TUIG-RUNTIME-R039 The person sees what is remembered and what an answer used.
@@ -358,8 +398,18 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: The graph must show exactly the served agents, edges and states.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/plan.rs::parallel_steps_stand_beside_each_other_with_their_state`.
+- [x] T291 [US1] TUIG-RUNTIME-R040.1 The steps of a plan stand with their state.
+  - Files: `native/tuig/tests/window.rs`.
+  - Outcome: The view must show exactly the served steps and states.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/window.rs::the_steps_of_a_plan_stand_with_their_state_while_it_runs`.
 - [ ] T216 [US1] TUIG-RUNTIME-R041 The window stays light and quick.
-  - Files: new: `native/tuig/tests/budget.rs`, new: `tests/test_native_budget.py`.
+  - Files: `native/tuig/tests/budget.rs`, `tests/test_native_budget.py`.
+  - Outcome: Each bound must hold in the release build.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/budget.rs::a_key_shows_in_time_with_a_long_conversation`.
+- [x] T292 [US1] TUIG-RUNTIME-R041.1 The bounds are measured.
+  - Files: `native/tuig/tests/budget.rs`, `tests/test_native_budget.py`.
   - Outcome: Each bound must hold in the release build.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/budget.rs::a_key_shows_in_time_with_a_long_conversation`.

@@ -68,8 +68,8 @@ Use the existing native Arbora client and keep authorization upstream.
 ## CLI
 
 Use `tuig --help` for supported invocation. `--headless` supports native unary
-prompt execution or observation without a terminal. Missing native composition,
-streaming and approval support remain explicit requirements, not Python fallbacks.
+prompt execution or observation without a terminal. Without it, `tuig` opens the window
+in the current folder.
 
 ## Detailed Documentation
 

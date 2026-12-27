@@ -29,6 +29,8 @@ pub enum Wish {
     Say {
         tab: u64,
         text: String,
+        /// The name of the model for this turn; without one arbora takes its own choice.
+        model: Option<String>,
     },
     Stop {
         tab: u64,
@@ -159,4 +161,22 @@ pub enum News {
     Away(String),
     /// The connection is over for good.
     Lost(String),
+}
+
+impl News {
+    /// The tab that it is about; zero for the whole window.
+    pub fn tab(&self) -> u64 {
+        match self {
+            Self::Opened { tab, .. }
+            | Self::Reloading { tab }
+            | Self::Loaded { tab, .. }
+            | Self::Refused { tab, .. }
+            | Self::Update { tab, .. }
+            | Self::Question { tab, .. }
+            | Self::QuestionGone { tab }
+            | Self::EditsAllowed { tab, .. }
+            | Self::Ended { tab, .. } => *tab,
+            _ => 0,
+        }
+    }
 }

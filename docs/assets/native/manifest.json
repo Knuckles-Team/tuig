@@ -1,93 +1,54 @@
 {
   "format": "native-pty-cell-svg-v1",
   "synthetic": true,
-  "binary_sha256": "0e408e1e86ad6e4f13f813672a185254eb6f4d1dc37cf3367201fcf56c39f592",
-  "binary_source_revision": "a8952ff1036fb67900b5d1f24b629d4c85224ac0",
-  "theme": "canopy",
+  "binary_sha256": "a05ba0ae11ea316f99a63411bc7af87b285b5188f6fadcbeeedb0001af8a9d96",
+  "binary_source_revision": "d2cf75be71987b520a6cc92378fdd723b0aff5b5",
   "columns": 100,
   "rows": 40,
   "screens": [
     {
-      "file": "answer.svg",
-      "title": "Answer with folded public details",
-      "sha256": "f010abffc675bd79d0f2cbd29f702806d0b6652cd8f6431dba20b4ceb3854a48",
+      "file": "conversation-canopy.svg",
+      "title": "Conversation, canopy",
+      "sha256": "99d8e0e1fcfa5c1ff5c891d18a248457d3be66ed757dc271dc85b7b6b15f8369",
       "expected_text": [
-        "Synthetic demo:",
-        "Execution trace"
+        "The empty cart",
+        "def total",
+        "failed"
       ]
     },
     {
-      "file": "public-summary.svg",
-      "title": "Expanded public model summary",
-      "sha256": "fbe4a7e2c300de82d8faf216b953ae5481b4f3a2f2cdcbb2f22ff5be3f01b72f",
+      "file": "actions.svg",
+      "title": "Every action by name",
+      "sha256": "7522e6331886ae7c1036d3fc904c1ffea704f548a311f524190b06fe229402e1",
       "expected_text": [
-        "Public explanation:"
+        "/sessions"
       ]
     },
     {
-      "file": "execution-trace.svg",
-      "title": "Expanded public execution trace",
-      "sha256": "a9339c52db4115924f2709408d9e0f562520a50841801618d8db18e1e4c52583",
+      "file": "models.svg",
+      "title": "Choice of a model",
+      "sha256": "17436ebdb428f5c05f5f047821f26f50562f7fa2e01641496a70ea2c27ce0f12",
       "expected_text": [
-        "task_started",
-        "Public explanation:"
+        "The quick one"
       ]
     },
     {
-      "file": "run-inspector.svg",
-      "title": "Read-only inspector with unavailable operations",
-      "sha256": "c56c4acfcf35421ac8badb1a5c0dbf46b9e107350c2226114644cd33a35d21d8",
+      "file": "question.svg",
+      "title": "A change waits for its yes",
+      "sha256": "a25770010f434133c4d1f209fdc85c1991e1bc9daa6aaf31352b4a5a17c66b6a",
       "expected_text": [
-        "Run inspector (read-only)",
-        "unavailable"
+        "assert total"
       ]
     },
     {
-      "file": "graph-list.svg",
-      "title": "Execution graph list",
-      "sha256": "9dca5e4fb67c51e1fa0c97b9672faf3cd239db15b9dfea548e4441b1da5e12d7",
+      "file": "conversation-canopy-light.svg",
+      "title": "Conversation, canopy-light",
+      "sha256": "fcdcce18959b23ef96a4c3ae214fe3ec5c04ca547b9a1d4db1c992757061a078",
       "expected_text": [
-        "> 1. first [running]"
+        "The empty cart",
+        "def total",
+        "failed"
       ]
-    },
-    {
-      "file": "spatial-map.svg",
-      "title": "Spatial dependency map with join selected",
-      "sha256": "1d578c204b6162814be631d5eec0a0416ed60de9d9bcb07508d29e9a144e1d18",
-      "expected_text": [
-        "Selected 4: join [unobserved]",
-        "Predecessors: 2, 3"
-      ]
-    }
-  ],
-  "fixtures": {
-    "execution_graph_contract.json": "15a84dbd06d466ae2e0298cccbbd9ad627229b57854eea9f33fad05868110ea0",
-    "public_run_events.json": "be0eb1472ed78223550ae0a3f9d9ecd0e460f46910488d502f48ac91a0a787db"
-  },
-  "requests": [
-    {
-      "path": "/a2a",
-      "method": "tasks/get"
-    },
-    {
-      "path": "/api/v1/registry",
-      "method": null
-    },
-    {
-      "path": "/api/v1/ops/runs.events",
-      "method": null
-    },
-    {
-      "path": "/api/v1/registry",
-      "method": null
-    },
-    {
-      "path": "/api/v1/registry",
-      "method": null
-    },
-    {
-      "path": "/api/v1/ops/runs.execution_graph",
-      "method": null
     }
   ]
 }

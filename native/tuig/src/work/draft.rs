@@ -58,6 +58,43 @@ impl Draft {
         self.cursor += rest.find('\n').unwrap_or(rest.len());
     }
 
+    /// Whether a new word can start at the cursor.
+    pub fn at_word_start(&self) -> bool {
+        self.before()
+            .chars()
+            .next_back()
+            .is_none_or(char::is_whitespace)
+    }
+
+    /// Go to the line above; false when there is none.
+    pub fn up(&mut self) -> bool {
+        let line = self.before().rfind('\n');
+        let Some(end) = line else { return false };
+        let column = self.text[end + 1..self.cursor].chars().count();
+        let start = self.text[..end].rfind('\n').map_or(0, |at| at + 1);
+        self.cursor = start + bytes_of(&self.text[start..end], column);
+        true
+    }
+
+    /// Go to the line below; false when there is none.
+    pub fn down(&mut self) -> bool {
+        let Some(end) = self.text[self.cursor..].find('\n') else {
+            return false;
+        };
+        let start = self.before().rfind('\n').map_or(0, |at| at + 1);
+        let column = self.text[start..self.cursor].chars().count();
+        let next = self.cursor + end + 1;
+        let line = self.text[next..].split('\n').next().unwrap_or_default();
+        self.cursor = next + bytes_of(line, column);
+        true
+    }
+
+    /// Put other text in place of all of it.
+    pub fn replace(&mut self, text: &str) {
+        self.take();
+        self.insert(text);
+    }
+
     /// The whole text; the draft is empty afterwards.
     pub fn take(&mut self) -> String {
         self.cursor = 0;
@@ -75,4 +112,11 @@ impl Draft {
         let next = self.text[self.cursor..].chars().next();
         self.cursor + next.map_or(0, char::len_utf8)
     }
+}
+
+/// How many bytes the first `count` characters of a line have.
+fn bytes_of(line: &str, count: usize) -> usize {
+    line.char_indices()
+        .nth(count)
+        .map_or(line.len(), |(at, _)| at)
 }

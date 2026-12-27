@@ -78,6 +78,7 @@ pub fn of_change(path: &str) -> Vec<String> {
     found
 }
 
+// contract: TUIG-RUNTIME-R011.15.6
 /// The dangers of a command line that runs in `folder`.
 pub fn of_command(line: &str, folder: &Path) -> Vec<String> {
     let mut starts: Vec<&str> = STARTS

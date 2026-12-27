@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from tests.test_native_public_details_pty import NativeTerminal
+from tests.native_terminal import NativeTerminal
 
 pytestmark = [
     pytest.mark.spec("TUIG-RUNTIME-R011.14"),

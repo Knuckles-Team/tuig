@@ -12,5 +12,92 @@ pub const CANOPY_FOREGROUND: u32 = 0xf1f5eb;
 /// Canopy ground: the package's dark-theme background.
 pub const CANOPY_BACKGROUND: u32 = 0x121c17;
 
-/// Canopy border accent: the package's dark-theme chart-1.
+/// Canopy border accent and headings: the package's dark-theme chart-1.
 pub const CANOPY_BORDER: u32 = 0xadc99f;
+
+/// Canopy ground of code and of the person's words: the package's dark-theme card.
+pub const CANOPY_PANEL: u32 = 0x1c2a22;
+
+/// Canopy ground of a list over the screen: the package's dark-theme popover.
+pub const CANOPY_RAISED: u32 = 0x27372d;
+
+/// Canopy quiet line: the package's dark-theme border.
+pub const CANOPY_LINE: u32 = 0x405344;
+
+/// Canopy text beside the text: the package's dark-theme muted-foreground.
+pub const CANOPY_MUTED: u32 = 0xaabaa5;
+
+/// Canopy words of the person: the package's dark-theme status-info.
+pub const CANOPY_PERSON: u32 = 0xa8d3e8;
+
+/// Canopy mark of the agent: the package's dark-theme primary.
+pub const CANOPY_AGENT: u32 = 0x04bd88;
+
+/// Canopy thinking: the package's dark-theme chart-5.
+pub const CANOPY_THOUGHT: u32 = 0xd6c8ae;
+
+/// Canopy tool calls and links: the package's dark-theme ring.
+pub const CANOPY_TOOL: u32 = 0x9acfe1;
+
+/// Canopy what is done: the package's dark-theme status-success.
+pub const CANOPY_GOOD: u32 = 0xb5d6a8;
+
+/// Canopy what waits for the person: the package's dark-theme status-warning.
+pub const CANOPY_WARNING: u32 = 0xedd08a;
+
+/// Canopy what failed: the package's dark-theme destructive.
+pub const CANOPY_BAD: u32 = 0xf0b0a6;
+
+/// Canopy ground of an added line: the package's dark-theme status-success-surface.
+pub const CANOPY_ADDED: u32 = 0x2b422d;
+
+/// Canopy ground of a removed line: the package's dark-theme status-danger-surface.
+pub const CANOPY_REMOVED: u32 = 0x4a2c28;
+
+/// Canopy text: the package's light-theme foreground.
+pub const CANOPY_LIGHT_FOREGROUND: u32 = 0x111111;
+
+/// Canopy ground: the package's light-theme background.
+pub const CANOPY_LIGHT_BACKGROUND: u32 = 0xe9ede5;
+
+/// Canopy border accent and headings: the package's light-theme chart-1.
+pub const CANOPY_LIGHT_BORDER: u32 = 0x3e634f;
+
+/// Canopy ground of code and of the person's words: the package's light-theme card.
+pub const CANOPY_LIGHT_PANEL: u32 = 0xf7f8f2;
+
+/// Canopy ground of a list over the screen: the package's light-theme popover.
+pub const CANOPY_LIGHT_RAISED: u32 = 0xffffff;
+
+/// Canopy quiet line: the package's light-theme border.
+pub const CANOPY_LIGHT_LINE: u32 = 0xc5cfc1;
+
+/// Canopy text beside the text: the package's light-theme muted-foreground.
+pub const CANOPY_LIGHT_MUTED: u32 = 0x111111;
+
+/// Canopy words of the person: the package's light-theme status-info.
+pub const CANOPY_LIGHT_PERSON: u32 = 0x2a5c75;
+
+/// Canopy mark of the agent: the package's light-theme chart-1.
+pub const CANOPY_LIGHT_AGENT: u32 = 0x3e634f;
+
+/// Canopy thinking: the package's light-theme chart-5.
+pub const CANOPY_LIGHT_THOUGHT: u32 = 0x655946;
+
+/// Canopy tool calls and links: the package's light-theme ring.
+pub const CANOPY_LIGHT_TOOL: u32 = 0x245f70;
+
+/// Canopy what is done: the package's light-theme status-success.
+pub const CANOPY_LIGHT_GOOD: u32 = 0x346447;
+
+/// Canopy what waits for the person: the package's light-theme status-warning.
+pub const CANOPY_LIGHT_WARNING: u32 = 0x78520a;
+
+/// Canopy what failed: the package's light-theme destructive.
+pub const CANOPY_LIGHT_BAD: u32 = 0x963f37;
+
+/// Canopy ground of an added line: the package's light-theme status-success-surface.
+pub const CANOPY_LIGHT_ADDED: u32 = 0xe0ecdd;
+
+/// Canopy ground of a removed line: the package's light-theme status-danger-surface.
+pub const CANOPY_LIGHT_REMOVED: u32 = 0xf6e2dd;

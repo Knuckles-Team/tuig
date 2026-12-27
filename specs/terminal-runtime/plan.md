@@ -28,7 +28,7 @@ Tuig is the native Rust terminal frontend for Arbora. This plan extends the exis
 ## Project Structure
 
 - `native/tuig/src/main.rs`, `cli.rs`, `lib.rs`, `headless.rs`, `presentation.rs` (existing)
-- `native/tuig/src/run_inspector_client.rs`, `run_inspector.rs`, `inspector_view.rs` (existing)
+- `native/tuig/src/run_inspector_client.rs`, `run_inspector.rs` (existing)
 - `native/tuig/src/local_runtime.rs`, `local_work.rs`, `local_terminal.rs` (existing)
 - `native/tuig/tests` (existing)
 - `specs/terminal-runtime/` (existing)
@@ -71,7 +71,7 @@ compatibility, not a second application runtime.
 ```text
 native CLI / terminal input
     -> existing native client and normalized task state
-    -> Arbora public HTTP/A2A boundary (or the selected local ACP session)
+    -> Arbora public coding door and A2A boundary (or the selected local ACP session)
     -> server authorization, registry and effect gate
     -> typed result/refusal -> native terminal or headless view
 ```
@@ -81,8 +81,8 @@ native CLI / terminal input
 | Concern | Current native source | Qualification boundary |
 |---|---|---|
 | Submission and observation | `lib.rs::ArboraClient::{submit_task,get_task,refresh_task,cancel_task}`, `headless.rs::run` | Text submission and unary observation do not establish typed tool tasks or preapproval. Resubscription and durable continuation also remain open. |
-| Run and current-plan reads | `run_inspector_client.rs::ArboraClient::get_run`, `run_inspector.rs`, `inspector_view.rs` | Existing native reads use `runs.get` and `runs.current_plan`; historical Python command receipts do not qualify native served journeys. |
-| Presentation | `presentation.rs`, `composer.rs`, native view modules | R008 and the native-only amendments govern native scope. Do not revive Textual to satisfy historical fixture names. |
+| Run and current-plan reads | `run_inspector_client.rs::ArboraClient::get_run`, `run_inspector.rs` | Existing native reads use `runs.get` and `runs.current_plan`; historical Python command receipts do not qualify native served journeys. |
+| Presentation | `presentation.rs`, `desk.rs`, `work/` | R008 and the native-only amendments govern native scope. Do not revive Textual to satisfy historical fixture names. |
 
 Paths in this table are relative to `native/tuig/src`. This mapping
 changes no requirement ID, delivery state or acceptance gate. Historical fixture

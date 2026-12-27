@@ -5,14 +5,17 @@
 | Variable | Meaning |
 | --- | --- |
 | `AGENT_URL` | Arbora endpoint; default `http://localhost:8000`. |
-| `AGENT_BEARER_TOKEN` | Caller credential for remote service access. |
+| `AGENT_BEARER_TOKEN` | Caller credential. It wins over a kept sign-in and is never renewed here. |
+| `AGENT_SIGN_IN_CLIENT` | Public client of `tuig --sign-in`; default `arbora-terminal`. |
 | `AGENT_WORKSTREAM` | When set, a local coding session attaches to the caller's workstream through `AGENT_URL`. |
 | `AGENT_AUTH_MODE` | `bearer` by default; `none` only for explicit loopback. |
-| `AGENT_TASK_ID` | Read an existing task, not a resumed conversation. |
+| `AGENT_TASK_ID` | Print an existing task, not a resumed conversation. |
 | `AGENT_SUBMISSION_TIMEOUT_SECONDS` | 1..900 seconds; default 300. |
 | `AGENT_INCLUDE_COMMITTED_EVENT` | `true` or `false` for committed-event reads. |
 | `AGENT_TLS_CA_FILE` | PEM file of an operator CA, trusted beside the bundled web PKI roots; an unreadable file or one without a valid certificate refuses at start. |
-| `AGENT_THEME` | Native terminal theme; an unknown value selects the first registered theme. |
+| `AGENT_THEME` | `canopy` (default), `canopy-light`, `tokyo-night`, `nord`, `gruvbox` or `textual-light`; an unknown value selects the first registered theme. |
+| `AGENT_REDUCED_MOTION` | Nonempty keeps every sign still. |
+| `COLORTERM` | `truecolor` or `24bit` gives the exact colours; without it the nearest of 256. |
 | `NO_COLOR` | Nonempty disables theme colors. |
 
 Legacy Python settings, SQLite stores and hooks are not consumed by `tuig`.
@@ -37,24 +40,14 @@ lookup. Install directories and `PATH` must contain trusted executables. It does
 credentials stay in the child environment; the central `AGENT_BEARER_TOKEN`
 is not forwarded. Central Arbora remains the default, with no automatic fallback.
 
-Local mode requires a POSIX host. Interactive sessions accept sequential text
-turns of at most 16 KiB. Enter submits, `p` opens the next draft after an
-acknowledged response, and `c` requests cancellation. The optional `--prompt`
-submits the first turn. Headless mode still requires one prompt and then exits.
-The encoded request must also fit the backend's 64 KiB frame limit.
+Local mode requires a POSIX host. It opens the same window with one difference: the
+local backend forgets the conversations when you leave. The optional `--prompt` is the
+first message. Headless mode still requires one prompt and then exits. The encoded
+request must also fit the backend's 64 KiB frame limit. An unknown outcome closes the
+conversation without replay.
 
-The backend owns completed-text history. The UI keeps at most 128 KiB of displayed
-text and labels clipping; this never changes backend history. Each process sends
-at most 64 prompts. An unknown outcome closes the session without replay.
-Only acknowledged completion or cancellation permits the next turn.
-
-The client grants no file, terminal or permission capabilities. Ctrl+C quits,
-requests cancellation if needed, then closes or stops and reaps the owned child.
-Bounded queues keep cancellation independent of display backpressure. Both
-paths use nonblocking terminal output. Unwritable interactive output closes
-the session and reaps the backend instead of blocking cancellation. Initialization allows 30 seconds; each response
-allows 330 seconds. Local mode cannot observe a central task or resume after
-restart. Installed-candidate tests do not qualify a released dependency stack.
+Ctrl+C at rest leaves. It cancels what runs, closes the conversations, and then stops
+and reaps the owned child.
 
 ## Explicit context continuation
 

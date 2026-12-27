@@ -1,11 +1,12 @@
 //! The small files that this program keeps for itself, readable by its person only.
+use std::ffi::OsString;
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-/// Where they are, or `None` when the person has no home here.
-pub fn state_dir() -> Option<PathBuf> {
-    let named = |name: &str| std::env::var_os(name).map(PathBuf::from);
+/// Where they are by the environment, or `None` when the person has no home here.
+pub fn state_dir(variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let named = |name: &str| variable(name).map(PathBuf::from);
     let base = named("XDG_STATE_HOME")
         .filter(|path| path.is_absolute())
         .or_else(|| Some(named("HOME")?.join(".local/state")))?;

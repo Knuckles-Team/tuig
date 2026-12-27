@@ -189,7 +189,9 @@ impl Host {
         let question = self.question(step, false);
         self.ask(question, Origin::Effect(params.clone()), id)
     }
+}
 
+impl Host {
     /// Spend the yes that the person gave for exactly this step.
     fn take_yes(&mut self, step: &Step) -> bool {
         let at = self.granted.iter().position(|yes| step.is_what_was(yes));
@@ -296,7 +298,9 @@ impl Host {
             money: false,
         }
     }
+}
 
+impl Host {
     fn ask(&mut self, question: Question, origin: Origin, id: &Value) -> Result<Vec<Act>, Refused> {
         self.asked.push_back(Asked {
             question,

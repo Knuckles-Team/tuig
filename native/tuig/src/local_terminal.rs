@@ -1,5 +1,7 @@
 //! The terminal of the local work screen: opened once, and always given back as it was.
-use crossterm::event::{DisableBracketedPaste, DisableMouseCapture};
+use crossterm::event::{
+    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+};
 use ratatui::backend::CrosstermBackend;
 use std::cell::Cell;
 use std::io::Write;
@@ -71,6 +73,14 @@ pub(super) struct LocalTerminal<'a> {
     pub(super) cleanup: TerminalCleanup<&'a mut std::fs::File>,
 }
 
+fn enable_terminal_input(writer: &mut impl std::io::Write) -> std::io::Result<()> {
+    let result = crossterm::execute!(writer, EnableMouseCapture, EnableBracketedPaste);
+    if result.is_err() {
+        let _ = crossterm::execute!(writer, DisableBracketedPaste, DisableMouseCapture);
+    }
+    result
+}
+
 /// Open the alternate screen and terminal input for the local session.
 pub(super) fn setup_terminal<'a>(
     output: &'a mut std::fs::File,
@@ -95,7 +105,7 @@ pub(super) fn setup_terminal<'a>(
         }
     };
     let cleanup = TerminalCleanup { output, cleanup };
-    if crate::enable_terminal_input(cleanup.output).is_err() {
+    if enable_terminal_input(cleanup.output).is_err() {
         return Err("Cannot enable terminal input");
     }
     Ok(LocalTerminal { terminal, cleanup })
@@ -143,5 +153,34 @@ mod tests {
         output.cleanup.set(true);
         assert!(output.write_all(b"cursor restoration").is_ok());
         assert!(output.flush().is_ok());
+    }
+
+    // spec: TUIG-RUNTIME-R012.1.3
+    #[test]
+    fn partial_input_setup_disables_paste_and_mouse() {
+        #[derive(Default)]
+        struct FailPasteOnce {
+            bytes: Vec<u8>,
+            failed: bool,
+        }
+        impl std::io::Write for FailPasteOnce {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                if !self.failed && bytes.windows(5).any(|part| part == b"2004h") {
+                    self.failed = true;
+                    return Err(std::io::Error::other("paste setup failed"));
+                }
+                self.bytes.extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut writer = FailPasteOnce::default();
+        assert!(super::enable_terminal_input(&mut writer).is_err());
+        let output = String::from_utf8(writer.bytes).unwrap();
+        assert!(output.contains("?1000h"));
+        assert!(output.contains("?2004l"));
+        assert!(output.contains("?1000l"));
     }
 }

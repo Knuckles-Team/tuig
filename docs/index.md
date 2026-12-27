@@ -3,12 +3,11 @@
 Tuig is the Rust/Ratatui terminal frontend for Arbora. The PyPI distribution
 and the command are both `tuig`. There is no Python/Textual frontend.
 
-Tuig reaches the ecosystem only through Arbora. Prompt submission and task
-observation use Arbora A2A. Run inspection and logs use served Arbora operations.
-Set `AGENT_URL` and `AGENT_BEARER_TOKEN` to connect.
+Start `tuig` in a folder and work on it with the agent of your Arbora: live text, diffs,
+commands and questions, in several tabs. Tuig reaches the ecosystem only through Arbora.
+Set `AGENT_URL` and run `tuig --sign-in` to connect.
 
-Interactive and headless modes share one client. Headless mode never approves
-or cancels a task.
+Headless mode prints without a window. It never approves or cancels a task.
 
 See [start](start.md), [architecture](architecture.md), [configuration](configuration.md)
 and [current status](status.md).

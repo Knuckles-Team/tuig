@@ -17,11 +17,10 @@ upstream. Historical Python concept descriptions remain in git history.
 
 **Arbora:** the served task and operations authority.
 
-**A2A:** the currently implemented task transport.
+**A2A:** the task transport of the commands without a window.
 
-**ACP:** Agent Client Protocol; the experimental local headless path uses it
-for one text turn through an owned backend child. Installed-backend and full
-protocol acceptance remain open.
+**ACP:** Agent Client Protocol; the window speaks it with a running Arbora over
+HTTP, and with an owned backend child in local mode.
 
 **Headless:** native unary observation without a terminal renderer.
 

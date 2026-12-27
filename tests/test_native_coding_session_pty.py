@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from tests.test_native_public_details_pty import NativeTerminal
+from tests.native_terminal import NativeTerminal
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("TUI_NATIVE_TEST_BINARY"),

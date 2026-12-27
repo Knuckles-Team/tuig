@@ -126,7 +126,7 @@ this documentation reconciliation advances no delivery state.
 | TUIG-RUNTIME-R012.3.1.1 | Native integration test against a loopback HTTP fixture serving tasks/list pages | Previous page reuses its original cursor and shows only the current page | Duplicate input, late completions and failed reads leave no stale rows or replies |
 | TUIG-RUNTIME-R010.12.2 | Native integration test with three-level graph fixtures at 40 columns | Separate spawned_child and depends_on edges, breadcrumbs and adjacency lists are keyboard reachable | Invalid locators and missing ancestors refuse; the composer target never changes |
 | TUIG-RUNTIME-R016 | Compiled native binary captured by `scripts/capture_native_gallery.py`; `tests/test_native_gallery.py` | Committed SVG assets match fixture digests and carry a synthetic label | An unsafe SVG, a stale digest or a missing provenance label fails |
-| TUIG-RUNTIME-R008.3.2 | Compiled PTY in both color modes (`tests/test_native_spatial_graph_pty.py`) and presentation unit tests | Canopy theme, navigation, search and contrast pass in color and no-color modes | A skipped optional test or a collection-only run cannot close the row |
+| TUIG-RUNTIME-R008.3.2 | Compiled PTY in both color modes (`tests/test_native_window_pty.py`) and presentation unit tests | Canopy theme, navigation, search and contrast pass in color and no-color modes | A skipped optional test or a collection-only run cannot close the row |
 | TUIG-RUNTIME-R008.5 | Unit tests comparing `native/tuig/src/theme_tokens.rs` with generator output from the pinned downloaded package payload, sampling that payload | The canopy constants equal the package's dark-theme values; the pin names the published package; a hand-edited constant fails the bound test | A stale generated module fails `--check` naming the file |
 | TUIG-RUNTIME-R008.5.1 | Source-tree scan over every `native/tuig/src/*.rs` except the generated `theme_tokens.rs`; the scan reads the constants' values from the module itself and fails on any package value appearing as a hex or decimal-RGB literal elsewhere | Every canopy colour a panel paints resolves to a generated constant; the scan finds no raw package-value literal | A hex or decimal-RGB package value in any panel file fails the scan naming the file and line |
 | TUIG-RUNTIME-R008.6 | Native buffer tests render every view at TestBackend widths 40, 100 and 320 columns | At each width every view draws without panic, the borders paint at the area edges and the canopy constants still paint | A width at which a view panics, loses its borders or overflows the area fails the test |
@@ -440,14 +440,14 @@ Assert that argv, stdout diagnostics, logs and exception messages contain neithe
 - TUIG-RUNTIME-R011.1: Planned `native/tuig/tests/coding_session.rs::test_session_model_closed_capability_set`. Unknown methods must map to a typed refusal.
 - TUIG-RUNTIME-R011.2: Planned `native/tuig/tests/coding_session.rs::test_capability_handlers_serve_local_host`. A read inside the root must return file text and prompt zero times.
 - TUIG-RUNTIME-R011.3: Planned `native/tuig/tests/coding_session.rs::test_path_containment_refuses_escape`. Parent segments, absolute paths and symlinks leaving the root must be refused with zero bytes read or written.
-- TUIG-RUNTIME-R011.4: Planned `native/tuig/tests/coding_session.rs::test_write_shows_diff_then_applies_on_approval`. A denied write must leave the file bytes unchanged.
-- TUIG-RUNTIME-R011.5: Planned `native/tuig/tests/coding_session.rs::test_command_displayed_before_run`. A denied command must spawn zero processes.
-- TUIG-RUNTIME-R011.6: Planned `native/tuig/tests/coding_session.rs::test_terminal_output_streams_in_order`. Output above the limit must carry the truncation marker and kill must end the process.
-- TUIG-RUNTIME-R011.7: Planned `native/tuig/tests/coding_session.rs::test_resume_reattaches_without_granting`. A resumed session must display the same pending write and apply no change before approval.
-- TUIG-RUNTIME-R011.8: Planned `native/tuig/tests/coding_session.rs::test_requests_reach_view_from_client_stream`. A request in the stream must reach `CodingSessionView` once.
+- TUIG-RUNTIME-R011.4: `native/tuig/tests/folder_host.rs::a_write_shows_its_change_first_and_happens_once_after_a_yes`. A denied write must leave the file bytes unchanged.
+- TUIG-RUNTIME-R011.5: `native/tuig/tests/folder_host.rs::a_command_shows_its_line_folder_and_danger_before_it_runs`. A denied command must spawn zero processes.
+- TUIG-RUNTIME-R011.6: `native/tuig/tests/folder_host.rs::output_is_there_while_the_command_runs`. Output above the limit must carry the truncation marker and kill must end the process.
+- TUIG-RUNTIME-R011.7: `native/tuig/tests/folder_host.rs::a_connection_that_comes_back_grants_nothing`. A resumed session must display the same pending write and apply no change before approval.
+- TUIG-RUNTIME-R011.8: `native/tuig/tests/folder_host.rs::a_denied_unknown_or_malformed_step_does_nothing`. A request in the stream must reach `CodingSessionView` once.
 - TUIG-RUNTIME-R011.9: Planned `native/tuig/tests/coding_session.rs::test_entry_point_opens_session_at_cwd`. Starting in a temporary directory must send that root at `session/new`.
-- TUIG-RUNTIME-R011.10: Planned `native/tuig/tests/coding_session.rs::test_typed_refusals_reach_gateway`. Each reason must produce one error response and zero host effects.
-- TUIG-RUNTIME-R011.11: Planned `native/tuig/tests/coding_session.rs::test_evidence_record_has_no_secrets`. The record must carry the decision and omit file content.
+- TUIG-RUNTIME-R011.10: `native/tuig/tests/folder_host.rs::every_refusal_has_its_reason_and_no_effect`. Each reason must produce one error response and zero host effects.
+- TUIG-RUNTIME-R011.11: `native/tuig/tests/folder_host.rs::the_record_of_decisions_has_names_and_no_file_text`. The record must carry the decision and omit file content.
 - TUIG-RUNTIME-R011.12: Planned `native/tuig/tests/coding_session.rs::test_headless_coding_session_write_and_containment`. The test must observe the diff, the approved write and the refusal.
 
 The fake gateway sends requests only; the test asserts file bytes and process counts on the host.
@@ -512,7 +512,7 @@ Renderer tests display literal commit identity and clear it after failed reads. 
 
 | TUIG-RUNTIME-R004.2 | `tests/test_precommit_hooks.py::test_layout_and_surface_checks_follow_shared_advisory_policy` and `test_docs_only_pull_requests_run_the_spec_gate_in_the_shared_job` | Weekly checks and blocking spec CI cover documentation changes | Missing gate, a skip companion workflow or a suppressed failure fails |
 
-| TUIG-RUNTIME-R012.4.3.1 | Partial dispatcher and usage entry-point coverage | `tests/test_registered_command_contract.py` checks every handler signature and real mounted AgentApp keyboard focus dispatch. Focus commands start no model turn. Exact command names survive Enter unchanged; ambiguous prefixes cannot select a sibling. A unique partial name completes before submission. Mounted usage aliases use real HTTP transport fixtures. Full served command-family coverage remains pending. | These fixtures establish only this narrow child, not complete matrix or live producer acceptance |
+| TUIG-RUNTIME-R012.4.3.1 | Partial dispatcher and usage entry-point coverage | `tests/test_registered_command_contract.py` (planned again for the window) checks every handler signature and real mounted AgentApp keyboard focus dispatch. Focus commands start no model turn. Exact command names survive Enter unchanged; ambiguous prefixes cannot select a sibling. A unique partial name completes before submission. Mounted usage aliases use real HTTP transport fixtures. Full served command-family coverage remains pending. | These fixtures establish only this narrow child, not complete matrix or live producer acceptance |
 
 | TUIG-RUNTIME-R010.4.2 | Planned remaining acceptance | Planned served fixture must render the current scaffold and refuse missing, stale or other-caller state without reconstruction. | Parent remains open until this proof passes |
 
@@ -685,7 +685,7 @@ These local contracts do not close full served recovery, presentation parity or 
   same fixture. Verify default collapse, independent summary/trace labels,
   keyboard and mouse selection, and replay/reconnect choice retention.
   Check bounded reads, refusal clearing and suppression of unrecognized/private fields.
-  Run tests/test_native_public_details_pty.py with TUI_NATIVE_TEST_BINARY for
+  Run tests/test_native_window_pty.py with TUI_NATIVE_TEST_BINARY for
   real native keyboard, mouse, refresh and quit evidence over local HTTP.
 - R008.2.3.2.2.2 and R012.1.2 retain full served and release qualification.
 
@@ -951,7 +951,7 @@ These tests use a client double and do not qualify generated registry validation
 versioned transport or served effects.
 ## Consistent command completion
 
-`TUIG-RUNTIME-R012.4.3.1`: `tests/test_command_completion_contract.py` mounts the
+`TUIG-RUNTIME-R012.4.3.1`: `tests/test_command_completion_contract.py` (planned again for the window) mounts the
 production composer and drives Enter and Tab. Exact command names retain their
 identity instead of expanding to longer siblings. Case-insensitive prefixes and
 aliases select one canonical command consistently across completion and the
@@ -1559,7 +1559,7 @@ this new graph source, and the held release prerequisite is unchanged.
 
 ## Required compiled-native graph PTY journey
 
-`tests/test_native_public_details_pty.py` runs the real binary built by the same
+`tests/test_native_public_details_pty.py` (planned again for the window) runs the real binary built by the same
 native CI job. Both public-details and graph journeys must pass without skips.
 The graph fixture serves only loopback registry, task and graph reads; it does
 not advertise `runs.get`. Verify the validated root task/context/run, diamond
@@ -1996,21 +1996,31 @@ The matrix covers the rows a change adds or edits. A cell names the covering row
 | `TUIG-RUNTIME-R012.2.3` | TUIG-RUNTIME-R012.2.3 (an answer that does not fit the schema shows the error state) | TUIG-RUNTIME-R012.2.3 (a door that does not answer keeps the last choice and says so) | n/a: one person chooses | TUIG-RUNTIME-R012.2.3 (a cut request is repeated with the same key) | TUIG-RUNTIME-R012.2.3 (the same choice sends the same wish) | TUIG-RUNTIME-R012.2.3 (the list comes in pages) | TUIG-RUNTIME-R012.2.3 (a value that the person may not use shows the refusal) | TUIG-RUNTIME-R012.2.3 (an unknown form of control offers free choice only) |
 | `TUIG-RUNTIME-R025` | `TUIG-RUNTIME-R025` (a value that does not fit the schema shows the request without the sentence and keeps it in the list) | `TUIG-RUNTIME-R025` (a producer without the fields gives the question without the sentence) | n/a: the next read replaces the question | n/a: the row writes nothing | n/a: a read is repeated as the list is | n/a: the list read owns the time limit | n/a: the row adds no decision and no permission | n/a: the client stores nothing |
 | `TUIG-RUNTIME-R026` | n/a: the row reads no free text. | TUIG-RUNTIME-R026 (an arbora that does not answer, planned). | n/a: one screen acts at a time. | n/a: one press is one served call. | n/a: a second press changes nothing. | n/a: the row sets no time limit. | TUIG-RUNTIME-R026 (somebody else sees nothing and changes nothing, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R026.1` | TUIG-RUNTIME-R026.1 (the_mode_is_shown_accepted_once_and_ended). | n/a: `TUIG-RUNTIME-R026` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 | `TUIG-RUNTIME-R027` | n/a: the row reads no free text. | TUIG-RUNTIME-R027 (an arbora that does not answer, planned). | n/a: one screen acts at a time. | n/a: one press is one served call. | n/a: a second press changes nothing. | n/a: the row sets no time limit. | TUIG-RUNTIME-R027 (somebody else sees nothing and changes nothing, planned). | n/a: the row stores no format. |
 | `TUIG-RUNTIME-R028` | TUIG-RUNTIME-R028 (a skill whose name differs from its folder, a long description or a private path fails the test). | n/a: the test reads one tracked file and takes no service input. | n/a: the test reads one file and holds no shared state. | n/a: a failed assertion names the broken field; nothing is half applied. | n/a: the test only reads, so a rerun gives the same result. | n/a: the test reads one small file and has no time limit. | n/a: the test needs no access and reads only tracked content. | n/a: the skill holds no stored data. |
 | `TUIG-RUNTIME-R029` | TUIG-RUNTIME-R029 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R029 (an arbora that is not there shows its address and what helps, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R029 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R029 (another person sees nothing of it, planned). | n/a: the row stores no format. |
 | `TUIG-RUNTIME-R030` | TUIG-RUNTIME-R030 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R030 (a conversation that is gone shows that and leaves the list, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R030 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R030 (another person sees nothing of it, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R030.1` | TUIG-RUNTIME-R030.1 (a_conversation_is_listed_loaded_taken_over_and_deleted). | n/a: `TUIG-RUNTIME-R030` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 | `TUIG-RUNTIME-R031` | TUIG-RUNTIME-R031 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R031 (a question that was answered elsewhere closes and says so, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R031 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R031 (another person sees nothing of it, planned). | n/a: the row stores no format. |
 | `TUIG-RUNTIME-R032` | TUIG-RUNTIME-R032 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R032 (a renewal that is refused asks for a new sign-in and keeps the conversation, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R032 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R032 (another person sees nothing of it, planned). | n/a: the row stores no format. |
 | `TUIG-RUNTIME-R033` | TUIG-RUNTIME-R033 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R033 (text that is no valid markup stands as it was written, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R033 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R033 (another person sees nothing of it, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R033.1` | TUIG-RUNTIME-R033.1 (every_kind_of_text_is_drawn_as_what_it_is). | n/a: `TUIG-RUNTIME-R033` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 | `TUIG-RUNTIME-R034` | TUIG-RUNTIME-R034 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R034 (a tab whose conversation can not open says why and can be closed, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R034 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R034 (another person sees nothing of it, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R034.1` | TUIG-RUNTIME-R034.1 (tabs_open_move_close_and_show_who_waits). | n/a: `TUIG-RUNTIME-R034` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 | `TUIG-RUNTIME-R035` | TUIG-RUNTIME-R035 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R035 (a terminal without the needed colours shows the last state, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R035 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R035 (another person sees nothing of it, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R035.1` | TUIG-RUNTIME-R035.1 (nothing_moves_at_rest). | n/a: `TUIG-RUNTIME-R035` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 | `TUIG-RUNTIME-R036` | TUIG-RUNTIME-R036 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R036 (a terminal that does not say its ground gets the dark palette, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R036 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R036 (another person sees nothing of it, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R036.1` | TUIG-RUNTIME-R036.1 (every_role_is_readable_in_every_palette). | n/a: `TUIG-RUNTIME-R036` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 | `TUIG-RUNTIME-R037` | TUIG-RUNTIME-R037 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R037 (without an answer of arbora the actions of the client and the files stay there, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R037 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R037 (another person sees nothing of it, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R037.1` | TUIG-RUNTIME-R037.1 (every_action_has_a_key_and_stands_in_the_list). | n/a: `TUIG-RUNTIME-R037` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 | `TUIG-RUNTIME-R038` | TUIG-RUNTIME-R038 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R038 (a model that is gone shows the refusal with the models that are there, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R038 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R038 (another person sees nothing of it, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R038.1` | TUIG-RUNTIME-R038.1 (a_model_is_chosen_from_the_served_list). | n/a: `TUIG-RUNTIME-R038` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 | `TUIG-RUNTIME-R039` | TUIG-RUNTIME-R039 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R039 (a refused change leaves the entry as it was and says why, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R039 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R039 (another person sees nothing of it, planned). | n/a: the row stores no format. |
 | `TUIG-RUNTIME-R040` | TUIG-RUNTIME-R040 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R040 (a plan that arbora refuses shows the refusal in place of a graph, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R040 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R040 (another person sees nothing of it, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R040.1` | TUIG-RUNTIME-R040.1 (the_steps_of_a_plan_stand_with_their_state_while_it_runs). | n/a: `TUIG-RUNTIME-R040` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 | `TUIG-RUNTIME-R041` | TUIG-RUNTIME-R041 (a malformed answer changes nothing, planned). | TUIG-RUNTIME-R041 (a bound that breaks fails the test with the measured number, planned). | n/a: one window acts at a time. | TUIG-RUNTIME-R041 (nothing is sent twice, planned). | n/a: a second try shows the same. | n/a: the row sets no time limit. | TUIG-RUNTIME-R041 (another person sees nothing of it, planned). | n/a: the row stores no format. |
+| `TUIG-RUNTIME-R041.1` | TUIG-RUNTIME-R041.1 (a_key_shows_in_time_with_a_long_conversation). | n/a: `TUIG-RUNTIME-R041` states the failure of the service. | n/a: one window acts at a time. | n/a: the part sends nothing twice. | n/a: a second try shows the same. | n/a: the part sets no time limit. | n/a: arbora decides what this person sees. | n/a: the part stores no format. |
 
 ## Row test entries
 
@@ -2034,16 +2044,16 @@ Each row and the test that proves it, as its Verification cell states.
 - `TUIG-RUNTIME-R011.17.1`: `native/tuig/tests/work_screen.rs::typing_pasting_and_a_bare_enter_never_approve`, `native/tuig/tests/work_screen.rs::an_answer_counts_only_for_a_question_that_was_seen`.
 - `TUIG-RUNTIME-R011.17.2`: `native/tuig/tests/work_screen.rs::a_question_hides_nothing_of_the_change`.
 - `TUIG-RUNTIME-R011.17.3`: `native/tuig/tests/work_screen.rs::a_message_waits_for_the_end_of_the_turn`, `native/tuig/tests/work_screen.rs::a_message_has_a_byte_limit_and_is_empty_after_it_is_sent`, `native/tuig/tests/work_screen.rs::a_long_conversation_is_bounded_and_says_so`.
-- `TUIG-RUNTIME-R008.2.3.2.1`: `native/tuig/src/presentation.rs::runtime_switch_renders_each_palette_in_all_views`, `runtime_switch_preserves_scroll_and_no_color`, `only_unmodified_f6_presses_switch_the_theme`.
+- `TUIG-RUNTIME-R008.2.3.2.1`: `native/tuig/tests/look.rs::f6_goes_round_the_palettes_and_keeps_the_draft`.
 - `TUIG-RUNTIME-R010.8`: `native/tuig/src/run_inspector_client.rs::advertised_read_uses_credentials_exact_run_and_digest`, `absent_operation_does_not_dispatch_and_changed_digest_refuses`.
-- `TUIG-RUNTIME-R010.9`: `native/tuig/src/inspector_view.rs::keys_own_one_read_and_close_cancel_and_drop_abort_it`, `redraw_expires_plan_without_input_or_another_read`.
+- `TUIG-RUNTIME-R010.9`: planned; the view is not in the window.
 - `TUIG-RUNTIME-R002.1.3.2.2.3`: `native/tuig/tests/task_snapshot.rs::point_read_preserves_identity_and_rejects_retained_binding_mismatch`, `native/tuig/tests/terminal_event.rs::malformed_unsafe_and_unbound_events_are_refused`.
-- `TUIG-RUNTIME-R008.3.1`: `native/tuig/src/presentation.rs::canopy_border_text_meets_contrast_without_changing_other_themes`, `native/tuig/src/presentation.rs::runtime_switch_renders_each_palette_in_all_views`.
-- `TUIG-RUNTIME-R008.6`: `native/tuig/src/presentation.rs::every_view_renders_at_phone_tablet_and_widescreen_widths`.
-- `TUIG-RUNTIME-R010.12.1.1`: `native/tuig/src/spatial_graph.rs::layers_are_stable_for_diamond_chain_disconnected_and_maximum_graphs`, `native/tuig/src/spatial_graph.rs::selected_edges_distinguish_crossed_pairs_from_full_dependencies`, `native/tuig/src/inspector_view.rs::spatial_map_keeps_selection_and_list_search_across_resize_and_themes`.
-- `TUIG-RUNTIME-R010.12.1.2`: `tests/test_native_spatial_graph_pty.py::test_native_spatial_map_theme_navigation_search_and_denial`, `native/tuig/src/spatial_graph.rs::bounded_pan_focus_resize_and_literal_labels_keep_graph_unchanged`.
-- `TUIG-RUNTIME-R008.4.1`: `tests/test_native_execution_graph_contract.py::test_native_graph_input_uses_level_triggered_supported_backend`, `tests/test_native_public_details_pty.py::test_native_graph_real_binding_navigation_resize_refresh_denial_and_quit`.
-- `TUIG-RUNTIME-R008.4.2`: `tests/test_native_public_details_pty.py::test_native_graph_real_binding_navigation_resize_refresh_denial_and_quit`.
+- `TUIG-RUNTIME-R008.3.1`: `native/tuig/tests/look.rs::every_role_is_readable_in_every_palette`.
+- `TUIG-RUNTIME-R008.6`: `native/tuig/tests/look.rs::every_view_is_drawn_at_every_width`.
+- `TUIG-RUNTIME-R010.12.1.1`: planned; the view is not in the window.
+- `TUIG-RUNTIME-R010.12.1.2`: planned; the view is not in the window.
+- `TUIG-RUNTIME-R008.4.1`: `tests/test_native_execution_graph_contract.py::test_native_graph_input_uses_level_triggered_supported_backend`, `tests/test_native_window_pty.py::test_a_new_size_keeps_the_draft_and_leaving_restores_the_terminal`.
+- `TUIG-RUNTIME-R008.4.2`: planned: a resize with keys waiting, through the window.
 - `TUIG-RUNTIME-R012.1.3.1`: `native/tuig/src/cli.rs::headless_is_explicit_and_preserves_argument_data`, `native/tuig/src/headless.rs::unsupported_flags_and_turn_combinations_are_rejected`, `native/tuig/src/headless.rs::only_completed_is_success_and_approvals_fail_closed`, `tests/test_native_headless.py::test_native_headless_submission_observes_without_replay`.
 - `TUIG-RUNTIME-R022`: `native/tuig/src/approvals_view.rs::a_request_nobody_can_approve_shows_the_served_notice` (planned) proves the Outcome.
   - Fixture: a served `approvals.list` answer with one item with `approver_gap` and one without.
@@ -2059,19 +2069,29 @@ Each row and the test that proves it, as its Verification cell states.
   - Negative: a refused read shows no notice and the client works as before.
 - `TUIG-RUNTIME-R012.2.3`: planned L2 `native/tuig/tests/model_choice.rs::the_picker_offers_the_values_of_the_model`.
 - `TUIG-RUNTIME-R025`: `native/tuig/src/approvals_view.rs::a_tool_with_an_unstated_effect_shows_the_served_sentence` (planned). A request with `because` set to `unstated` shows the served sentence; one without the fields shows as before.
-- `TUIG-RUNTIME-R026`: planned L2 `native/tuig/tests/bypass.rs::the_mode_is_shown_accepted_once_and_ended`.
-- `TUIG-RUNTIME-R027`: planned L2 `native/tuig/tests/work_screen.rs::a_program_and_its_calls_are_one_group`.
+- `TUIG-RUNTIME-R026`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R026.1`: L2 `native/tuig/tests/bypass.rs::the_mode_is_shown_accepted_once_and_ended`, `native/tuig/tests/bypass.rs::an_end_at_arbora_takes_the_word_of_this_window_back`, `native/tuig/tests/bypass.rs::an_arbora_that_does_not_tell_it_is_named`.
+- `TUIG-RUNTIME-R027`: L2 `native/tuig/tests/work_screen.rs::a_program_and_its_calls_are_one_group`.
 - `TUIG-RUNTIME-R028`: `tests/test_development_skill.py::test_skill_frontmatter_is_valid` checks the folder, name, description length, licence and metadata. `tests/test_development_skill.py::test_skill_body_names_nothing_private` checks the text for hosts, addresses and local paths.
-- `TUIG-RUNTIME-R029`: planned L2 `native/tuig/tests/door.rs::a_broken_connection_goes_on_without_a_second_effect`, `native/tuig/tests/door.rs::a_refusal_names_its_reason_and_its_setting`.
-- `TUIG-RUNTIME-R030`: planned L2 `native/tuig/tests/door.rs::a_conversation_is_listed_loaded_taken_over_and_deleted`.
-- `TUIG-RUNTIME-R031`: planned L2 `native/tuig/tests/folder_host.rs::a_question_of_a_connector_shows_the_whole_call`, `native/tuig/tests/folder_host.rs::a_link_to_a_file_with_secrets_is_asked_about`.
-- `TUIG-RUNTIME-R032`: planned L2 `native/tuig/tests/sign_in.rs::a_person_signs_in_and_the_credential_is_renewed`, `native/tuig/tests/sign_in.rs::an_answer_with_another_state_is_refused`.
-- `TUIG-RUNTIME-R033`: planned L2 `native/tuig/tests/rich_text.rs::every_kind_of_text_is_drawn_as_what_it_is`, `native/tuig/tests/rich_text.rs::text_of_the_model_never_controls_the_terminal`, `native/tuig/tests/rich_text.rs::text_in_pieces_ends_as_the_whole_text`, `native/tuig/tests/rich_text.rs::a_long_line_and_a_large_block_are_bounded`.
-- `TUIG-RUNTIME-R034`: planned L2 `native/tuig/tests/window.rs::tabs_open_move_close_and_show_who_waits`, `native/tuig/tests/window.rs::background_text_leaves_first_and_comes_back`.
-- `TUIG-RUNTIME-R035`: planned L2 `native/tuig/tests/motion.rs::a_state_shines_for_a_moment_and_then_rests`, `native/tuig/tests/motion.rs::nothing_is_drawn_at_rest_or_with_less_motion`.
-- `TUIG-RUNTIME-R036`: planned L2 `native/tuig/tests/look.rs::every_role_is_readable_in_every_palette`, `native/tuig/tests/look.rs::states_differ_without_colour`.
-- `TUIG-RUNTIME-R037`: planned L2 `native/tuig/tests/palette.rs::an_entry_writes_text_and_starts_nothing`, `native/tuig/tests/palette.rs::every_action_has_a_key_and_stands_in_the_list`.
-- `TUIG-RUNTIME-R038`: planned L2 `native/tuig/tests/palette.rs::a_model_is_chosen_from_the_served_list`.
+- `TUIG-RUNTIME-R029`: L2 `native/tuig/tests/door.rs::a_broken_connection_goes_on_without_a_second_effect`, `native/tuig/tests/door.rs::a_refusal_names_its_reason_and_its_setting`.
+- `TUIG-RUNTIME-R030`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R030.1`: L2 `native/tuig/tests/door.rs::a_conversation_is_listed_loaded_taken_over_and_deleted`, `native/tuig/tests/palette.rs::earlier_conversations_are_found_opened_taken_and_deleted`, `native/tuig/tests/palette.rs::the_newest_conversation_of_the_folder_goes_on`.
+- `TUIG-RUNTIME-R031`: L2 `native/tuig/tests/folder_host.rs::a_question_of_a_connector_shows_the_whole_call`, `native/tuig/tests/folder_host.rs::a_link_to_a_file_with_secrets_is_asked_about`.
+- `TUIG-RUNTIME-R032`: L2 `native/tuig/tests/sign_in.rs::a_person_signs_in_and_the_credential_is_renewed`, `native/tuig/tests/sign_in.rs::an_answer_with_another_state_is_refused`.
+- `TUIG-RUNTIME-R033`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R033.1`: L2 `native/tuig/tests/rich_text.rs::every_kind_of_text_is_drawn_as_what_it_is`, `native/tuig/tests/rich_text.rs::text_of_the_model_never_controls_the_terminal`, `native/tuig/tests/rich_text.rs::text_in_pieces_ends_as_the_whole_text`, `native/tuig/tests/rich_text.rs::no_text_is_wider_than_the_screen_or_gets_lost`.
+- `TUIG-RUNTIME-R034`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R034.1`: L2 `native/tuig/tests/window.rs::tabs_open_move_close_and_show_who_waits`, `native/tuig/tests/window.rs::many_tabs_keep_the_shown_one_in_sight`, `native/tuig/tests/window.rs::a_tab_whose_conversation_can_not_open_says_why`, `tests/test_native_window_pty.py::test_a_turn_is_stopped_and_the_next_one_goes_on`.
+- `TUIG-RUNTIME-R035`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R035.1`: L2 `native/tuig/tests/window.rs::nothing_moves_at_rest`.
+- `TUIG-RUNTIME-R036`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R036.1`: L2 `native/tuig/tests/look.rs::every_role_is_readable_in_every_palette`, `native/tuig/tests/look.rs::states_differ_without_colour`.
+- `TUIG-RUNTIME-R037`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R037.1`: L2 `native/tuig/tests/palette.rs::every_action_has_a_key_and_stands_in_the_list`, `native/tuig/tests/palette.rs::an_entry_writes_text_and_starts_nothing`, `tests/test_native_window_pty.py::test_an_answer_is_copied_and_every_action_is_listed`.
+- `TUIG-RUNTIME-R038`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R038.1`: L2 `native/tuig/tests/palette.rs::a_model_is_chosen_from_the_served_list`, `native/tuig/tests/door.rs::a_model_that_is_gone_is_refused_with_the_ones_that_are_there`.
 - `TUIG-RUNTIME-R039`: planned L2 `native/tuig/tests/palette.rs::a_memory_is_corrected_and_deleted`.
-- `TUIG-RUNTIME-R040`: planned L2 `native/tuig/tests/plan.rs::parallel_steps_stand_beside_each_other_with_their_state`, `native/tuig/tests/plan.rs::a_workflow_is_saved_exported_and_imported_after_a_preview`.
-- `TUIG-RUNTIME-R041`: planned L2 `native/tuig/tests/budget.rs::a_key_shows_in_time_with_a_long_conversation`, `tests/test_native_budget.py::test_first_frame_rest_memory_and_threads`.
+- `TUIG-RUNTIME-R040`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R040.1`: L2 `native/tuig/tests/window.rs::the_steps_of_a_plan_stand_with_their_state_while_it_runs`.
+- `TUIG-RUNTIME-R041`: planned; its open part needs its own test.
+- `TUIG-RUNTIME-R041.1`: L2 `native/tuig/tests/budget.rs::a_key_shows_in_time_with_a_long_conversation`, `tests/test_native_budget.py::test_first_frame_rest_memory_and_threads`.
