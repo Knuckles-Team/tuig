@@ -499,9 +499,21 @@ impl Talk {
         self.entries.iter().rposition(is)
     }
 
+    /// Whether a later message of the person came after this ended step. A model can use
+    /// the name of a step again, and then it is another step.
+    fn is_of_an_earlier_turn(&self, at: usize) -> bool {
+        let ended = |tool: &Tool| !matches!(tool.state, ToolState::Running | ToolState::Pending);
+        matches!(&self.entries[at], Entry::Tool(tool) if ended(tool))
+            && self.entries[at..]
+                .iter()
+                .any(|entry| matches!(entry, Entry::Person(_)))
+    }
+
     fn tool(&mut self, news: ToolNews) {
+        let begins = news.title.is_some();
         let at = self
             .tool_at(&news.id)
+            .filter(|at| !begins || !self.is_of_an_earlier_turn(*at))
             .unwrap_or_else(|| self.new_tool(&news));
         self.rows.changed(at);
         if let Entry::Tool(tool) = &mut self.entries[at] {
@@ -568,7 +580,11 @@ impl Talk {
 impl Tool {
     fn change(&mut self, news: ToolNews) {
         if let Some(title) = news.title {
-            self.title = visible(&title);
+            // The tool in which a model writes a program that makes the steps.
+            self.title = match title.as_str() {
+                "run_code" => "Program".to_owned(),
+                _ => visible(&title),
+            };
         }
         self.kind = news.kind.unwrap_or(self.kind);
         self.state = news.state.unwrap_or(self.state);
@@ -598,6 +614,7 @@ fn page_of(approval: &str) -> Option<String> {
     plain.then(|| format!("/console/approve/{approval}"))
 }
 
+// contract: TUIG-RUNTIME-R029
 /// What went wrong and what helps, in one line.
 pub fn why(refusal: &Refusal) -> String {
     let helps = match refusal.reason.as_deref() {
@@ -622,8 +639,12 @@ pub fn why(refusal: &Refusal) -> String {
         (Some(setting), _) => {
             format!("The turn ended at a limit. The setting {setting} in Arbora raises it.")
         }
-        (_, Some(cause)) => format!("The turn failed: {cause}."),
+        (_, Some(cause)) => format!("The turn failed: {}.", cause.trim_end_matches('.')),
         _ if refusal.message.is_empty() => "Arbora refused, without a reason.".to_owned(),
-        _ => format!("Arbora refused: {}.", refusal.message),
+        _ => {
+            let reason = refusal.reason.iter().map(|reason| format!(" ({reason})"));
+            let message = refusal.message.trim_end_matches('.');
+            format!("Arbora refused: {message}{}.", reason.collect::<String>())
+        }
     }
 }

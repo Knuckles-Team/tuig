@@ -262,17 +262,30 @@ fn list(frame: &mut Frame, picker: &Picker, look: &Look, places: &mut Places) {
         } else {
             (look.raised, on(look.muted))
         };
-        let gap = usize::from(place.width)
-            .saturating_sub(width_of(&item.name) + width_of(&item.about) + 4)
-            .max(2);
+        let room = usize::from(place.width).saturating_sub(width_of(&item.about) + 6);
+        let label = clipped(&item.name, room.max(12));
+        let gap = (room + 2).saturating_sub(width_of(&label)).max(2);
         let line = Line::from(vec![
-            Span::styled(format!("  {}", item.name), name),
+            Span::styled(format!("  {label}"), name),
             Span::styled(" ".repeat(gap), about),
             Span::styled(format!("{}  ", item.about), about),
         ]);
         frame.render_widget(line, place);
         places.picks.push((place, at));
     }
+}
+
+/// The start of a name, for one line.
+fn clipped(name: &str, room: usize) -> String {
+    if width_of(name) <= room {
+        return name.to_owned();
+    }
+    let mut width = 1;
+    let fits = |c: &char| {
+        width += width_of(c.encode_utf8(&mut [0; 4]));
+        width <= room
+    };
+    name.chars().take_while(fits).chain(['\u{2026}']).collect()
 }
 
 type Said = Vec<(String, Style)>;
@@ -322,7 +335,10 @@ fn bypass(frame: &mut Frame, window: &Window, look: &Look, places: &mut Places) 
         for (title, list) in [
             ("It covers:", &told.covers),
             ("It never covers:", &told.stays),
-        ] {
+        ]
+        .into_iter()
+        .filter(|(_, list)| !list.is_empty())
+        {
             said.push((String::new(), look.text));
             said.push((title.to_owned(), look.heading));
             let point = |one: &String| format!("\u{2022} {}", super::diff::visible(one));

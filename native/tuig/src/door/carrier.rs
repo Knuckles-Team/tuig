@@ -253,6 +253,10 @@ async fn refused_as_broken(access: &Access, answer: Response) -> Result<Response
         (_, "coding_door_not_composed" | "chat_adapter_unavailable") => {
             Broken::over("This Arbora does not serve work in a folder")
         }
+        (_, "host rejected") => Broken::over(format!(
+            "Arbora does not serve under {}. Its setting MCP_ALLOWED_HOSTS names the addresses",
+            access.address()
+        )),
         (StatusCode::TOO_MANY_REQUESTS, _) => Broken::soon(format!(
             "Too many windows are connected. The setting {setting} in Arbora raises it"
         )),

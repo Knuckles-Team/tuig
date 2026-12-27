@@ -185,6 +185,7 @@ async fn a_refusal_names_its_reason_and_its_setting() {
             json!({"error": "x"}),
             "does not serve work in a folder",
         ),
+        (400, json!({"error": "host rejected"}), "MCP_ALLOWED_HOSTS"),
         (
             503,
             json!({"error": "coding_door_not_composed"}),

@@ -1,15 +1,15 @@
 {
   "format": "native-pty-cell-svg-v1",
   "synthetic": true,
-  "binary_sha256": "a05ba0ae11ea316f99a63411bc7af87b285b5188f6fadcbeeedb0001af8a9d96",
-  "binary_source_revision": "d2cf75be71987b520a6cc92378fdd723b0aff5b5",
+  "binary_sha256": "74463be55d9627162da9b2e6ab8ab39a7e1289fc8def5cd84beb79b124051015",
+  "binary_source_revision": "aad6263c204db201c01e4629804baeb833930d81",
   "columns": 100,
   "rows": 40,
   "screens": [
     {
       "file": "conversation-canopy.svg",
       "title": "Conversation, canopy",
-      "sha256": "99d8e0e1fcfa5c1ff5c891d18a248457d3be66ed757dc271dc85b7b6b15f8369",
+      "sha256": "8afc23307a4260349cdf3c1f9d286669d248bc0ee919add19bab62c49c700275",
       "expected_text": [
         "The empty cart",
         "def total",
@@ -19,7 +19,7 @@
     {
       "file": "actions.svg",
       "title": "Every action by name",
-      "sha256": "7522e6331886ae7c1036d3fc904c1ffea704f548a311f524190b06fe229402e1",
+      "sha256": "dd030547f0e011921199aaa846aef6d83e1205929da1ff67fdd3a86a58f8c098",
       "expected_text": [
         "/sessions"
       ]
@@ -27,7 +27,7 @@
     {
       "file": "models.svg",
       "title": "Choice of a model",
-      "sha256": "17436ebdb428f5c05f5f047821f26f50562f7fa2e01641496a70ea2c27ce0f12",
+      "sha256": "81eaacb1d9b1e3b2f63bc3c82d9860131bea75f3db5af0e6414e1f398f450925",
       "expected_text": [
         "The quick one"
       ]
@@ -35,7 +35,7 @@
     {
       "file": "question.svg",
       "title": "A change waits for its yes",
-      "sha256": "a25770010f434133c4d1f209fdc85c1991e1bc9daa6aaf31352b4a5a17c66b6a",
+      "sha256": "8936ded2ada77d63922d17ba2a3692a4fe058e32ff0cd8ccb17a7d2bbbc18cf4",
       "expected_text": [
         "assert total"
       ]
@@ -43,7 +43,7 @@
     {
       "file": "conversation-canopy-light.svg",
       "title": "Conversation, canopy-light",
-      "sha256": "fcdcce18959b23ef96a4c3ae214fe3ec5c04ca547b9a1d4db1c992757061a078",
+      "sha256": "6191894405857ae6887c4b98709612b74549a181b6058476e7173ed6cd3a8ba6",
       "expected_text": [
         "The empty cart",
         "def total",

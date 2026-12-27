@@ -221,3 +221,19 @@ fn another_folder_is_found_by_its_path() {
     assert!(press(&mut window, KeyCode::Enter).is_empty());
     assert!(matches!(window.over, Some(Over::Pick(_))));
 }
+
+// spec: TUIG-RUNTIME-R030.1
+#[test]
+fn a_long_title_leaves_the_time_and_the_folder_in_sight() {
+    let mut window = window();
+    press(&mut window, KeyCode::F(2));
+    let long = listed(&"word ".repeat(40), "/tmp", "2026-12-27T10:00:00Z");
+    window.receive(News::Listed(Ok(vec![long])));
+    let (text, _) = drawn(&mut window);
+    let row = text.lines().find(|line| line.contains("word word"));
+    let row = row.unwrap_or_else(|| panic!("{text}"));
+    assert!(
+        row.contains('\u{2026}') && row.contains("2026-12-27 10:00  /tmp"),
+        "{row}"
+    );
+}

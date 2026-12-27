@@ -193,6 +193,31 @@ fn a_program_and_its_calls_are_one_group() {
     assert!(!places.folds.is_empty());
 }
 
+// spec: TUIG-RUNTIME-R027
+#[test]
+fn a_step_of_a_later_turn_never_changes_an_earlier_one() {
+    let call = |status: &str, title: &str| {
+        let call = json!({"sessionUpdate": "tool_call", "toolCallId": "call-1", "status": status,
+            "title": title});
+        let update = Update::parse(&call).unwrap();
+        News::Update { tab: 1, update }
+    };
+    let again = News::Update {
+        tab: 1,
+        update: Update::Person("again".to_owned()),
+    };
+    let mut talk = talk([
+        call("in_progress", "run_code"),
+        call("completed", "run_code"),
+        again,
+        call("in_progress", "second"),
+        call("failed", "second"),
+    ]);
+    let (text, _) = drawn(&mut talk);
+    assert!(text.contains("Program  done"), "{text}");
+    assert_eq!(text.matches("second  failed").count(), 1, "{text}");
+}
+
 /// A scripted other side of the connection.
 struct Peer {
     lines: tokio::io::Lines<BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>>,
