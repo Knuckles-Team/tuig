@@ -32,6 +32,8 @@ impl Other {
             .env("HOME", &folder)
             .env("AGENT_URL", &arbora.url)
             .env("AGENT_BEARER_TOKEN", "token-1")
+            // Where a run that measures the tests wants the numbers of this process.
+            .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|file| ("LLVM_PROFILE_FILE", file)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)
@@ -71,6 +73,13 @@ impl Other {
     async fn state(&mut self, says: impl Fn(&Value) -> bool) -> Value {
         self.until(|value| value["kind"] == "state" && says(value))
             .await
+    }
+
+    /// The person leaves; the program ends by itself and without an error.
+    async fn leave(&mut self) {
+        self.wish(json!({"do": "quit"})).await;
+        let ended = timeout(Duration::from_secs(10), self.process.wait()).await;
+        assert!(ended.expect("it goes on alone").unwrap().success());
     }
 }
 
@@ -153,6 +162,7 @@ async fn another_program_shows_a_conversation_and_answers_its_question() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(std::fs::read_to_string(made).unwrap(), "x\n");
+    other.leave().await;
 }
 
 // spec: TUIG-RUNTIME-R042
@@ -164,9 +174,7 @@ async fn the_window_ends_with_the_program_that_shows_it() {
     other.wish(json!({"do": "credential", "number": 1})).await;
     let told = other.until(|value| value["kind"] == "credential").await;
     assert_eq!(told["answer"], "token-1");
-    other.wish(json!({"do": "quit"})).await;
-    let ended = timeout(Duration::from_secs(10), other.process.wait()).await;
-    assert!(ended.expect("it goes on alone").unwrap().success());
+    other.leave().await;
 }
 
 // spec: TUIG-RUNTIME-R042
@@ -223,4 +231,5 @@ async fn a_command_gets_no_credential() {
     }
     assert!(text.contains("PATH="), "{text}");
     assert!(!text.contains("token-1"), "{text}");
+    other.leave().await;
 }

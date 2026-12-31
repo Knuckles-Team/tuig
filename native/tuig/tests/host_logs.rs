@@ -284,3 +284,126 @@ async fn a_controlled_clock_expires_the_binding_without_waiting() {
     assert!(!HostLogs::unexpired(NOW_MS + LEASE_MS, NOW_MS + LEASE_MS));
     server.await.unwrap();
 }
+
+// spec: TUIG-RUNTIME-R002.11
+#[test]
+fn a_receipt_with_anything_unexpected_is_refused() {
+    use tuig_native::host_logs::HostLaunchReceipt;
+    let parsed = HostLaunchReceipt::parse(&receipt(), NOW_MS).unwrap();
+    assert!(parsed.allows_terminal_logs());
+    assert_eq!(parsed.source_generations(), ["host"]);
+    let many: Vec<String> = (0..33).map(|n| format!("g{n}")).collect();
+    for (key, value) in [
+        ("tenant", json!("a\nb")),
+        ("tenant", json!("x".repeat(4097))),
+        ("log_ref", json!(7)),
+        ("ready", json!(false)),
+        ("expires_at_ms", json!("soon")),
+        ("endpoint", json!("no address")),
+        ("endpoint", json!("ftp://127.0.0.1/")),
+        ("endpoint", json!("http://who@127.0.0.1/")),
+        ("endpoint", json!("http://:word@127.0.0.1/")),
+        ("endpoint", json!("http://127.0.0.1/?a=1")),
+        ("endpoint", json!("http://127.0.0.1/#a")),
+        ("endpoint", json!("http://127.0.0.1/a")),
+        ("endpoint", json!("http://127.0.0.1:0/")),
+        ("source_generations", json!("host")),
+        ("source_generations", json!(many)),
+        ("source_generations", json!([1])),
+        ("source_generations", json!([""])),
+        ("source_generations", json!(["x".repeat(129)])),
+        ("source_generations", json!(["latest"])),
+        ("source_generations", json!(["a b"])),
+        ("source_generations", json!(["a\u{1}b"])),
+        ("source_generations", json!(["a", "b", "a"])),
+    ] {
+        let mut changed = receipt();
+        changed[key] = value.clone();
+        let parsed = HostLaunchReceipt::parse(&changed, NOW_MS);
+        assert!(parsed.is_err(), "{key}: {value}");
+    }
+    let mut more = receipt();
+    more["another"] = json!(1);
+    for no_receipt in [more, json!([]), Value::Null] {
+        assert!(HostLaunchReceipt::parse(&no_receipt, NOW_MS).is_err());
+    }
+}
+
+// spec: TUIG-RUNTIME-R002.11, TUIG-RUNTIME-R002.5
+#[tokio::test]
+async fn a_batch_with_one_wrong_field_is_refused_whole() {
+    let good = json!({"host_instance":"host","sequence":1,"request":"r","timestamp":1.0,"severity":"INFO","message":"a\tb\nc"});
+    let batch = |records: Value| json!({"version":2,"records":records,"cursor":null,"gap":false});
+    let mut wrong = vec![
+        batch(json!("none")),
+        batch(json!([1])),
+        batch(json!(vec![good.clone(); 129])),
+        json!({"version":1,"records":[],"cursor":null,"gap":false}),
+        json!({"version":2,"records":[],"cursor":7,"gap":false}),
+        json!({"version":2,"records":[],"cursor":"x".repeat(1025),"gap":false}),
+        json!([]),
+    ];
+    for (key, value) in [
+        ("sequence", json!(0)),
+        ("sequence", json!(u64::MAX)),
+        ("sequence", json!("1")),
+        ("timestamp", json!(-1.0)),
+        ("timestamp", json!("now")),
+        ("severity", json!("")),
+        ("severity", json!(3)),
+        ("host_instance", json!("")),
+        ("request", json!("x".repeat(1025))),
+    ] {
+        let mut row = good.clone();
+        row[key] = value;
+        // The good record before it is not shown either.
+        wrong.push(batch(json!([good.clone(), row])));
+    }
+    for payload in wrong {
+        let (client, server) = serve(vec![
+            response(200, receipt()),
+            response(200, payload.clone()),
+        ])
+        .await;
+        let mut reader = HostLogs::bind(Arc::new(client)).await.unwrap();
+        let read = reader.read().await;
+        assert!(read.is_err(), "{:.200}", payload.to_string());
+        assert!(!reader.valid());
+        server.await.unwrap();
+    }
+    let (client, server) = serve(vec![
+        response(200, receipt()),
+        response(200, batch(json!([good]))),
+    ])
+    .await;
+    let mut reader = HostLogs::bind(Arc::new(client)).await.unwrap();
+    let read = reader.read().await.unwrap();
+    assert_eq!(read.records[0].message, "a\tb\nc", "lines stay lines");
+    server.await.unwrap();
+}
+
+// spec: TUIG-RUNTIME-R002.3
+#[tokio::test]
+async fn a_reader_takes_only_its_own_reference_place_and_size() {
+    let (client, server) = serve(vec![response(200, receipt())]).await;
+    let client = Arc::new(client);
+    let logs = HostLogs::bind(client.clone()).await.unwrap();
+    let receipt = logs.receipt().clone();
+    let mut reader =
+        run_host_terminal(receipt.clone(), client.as_ref(), Some(logs.into_reader())).unwrap();
+    assert!(reader.read("another", None, 128).await.is_err());
+    assert!(
+        reader
+            .read(&receipt.log_ref, Some("elsewhere"), 128)
+            .await
+            .is_err()
+    );
+    for size in [0, 129] {
+        assert!(reader.read(&receipt.log_ref, None, size).await.is_err());
+    }
+    assert!(reader.valid(), "nothing was asked, so nothing is lost");
+    assert_eq!(reader.expires_at_ms(), NOW_MS + LEASE_MS);
+    server.await.unwrap();
+    let nobody = ArboraClient::new("http://127.0.0.1:9", None).unwrap();
+    assert!(HostLogs::bind(Arc::new(nobody)).await.is_err());
+}
