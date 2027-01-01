@@ -21,6 +21,7 @@ Planned acceptance paths must not count as passed tests.
 
 Propose the user behavior first, then document the existing implementation and public interfaces, write the test contract, and implement the smallest complete task set. Reuse the existing TUI command registry and client. Apply CCCC, jscpd, Dupehound and KISS requirements where configured; record a missing command or threshold as a gap rather than a pass. Include exact public revisions and check links when updating status. The ecosystem's [speckit-specify skill](https://github.com/Knuckles-Team/universal-skills/tree/main/universal_skills/skills/speckit-specify), [speckit-analyze skill](https://github.com/Knuckles-Team/universal-skills/tree/main/universal_skills/skills/speckit-analyze), and [Arbora development skill](https://github.com/Knuckles-Team/arbora/tree/main/arbora/skills/arbora-development) describe the same workflow.
 
+- [TUIG-VIDEO — Repo onboarding video](repo-onboarding-video/spec.md)
 - [`TUIG-RUNTIME`](terminal-runtime/spec.md) — Terminal Arbora operation client
 
 `TUIG-RUNTIME-R010` includes children `.1` through `.6` for run observation, producer wiring and served refusal evidence.
