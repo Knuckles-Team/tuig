@@ -1,5 +1,7 @@
 //! TUIG-RUNTIME-R032: a person signs in with their browser, and the sign-in stays fresh.
 #![cfg(unix)]
+#[path = "support/mod.rs"]
+mod ports;
 #[path = "support/arbora.rs"]
 mod support;
 use serde_json::json;
@@ -213,8 +215,7 @@ async fn an_address_that_refuses_or_is_silent_is_not_an_arbora_without_sign_in()
     arbora.page(page, 404, json!({}));
     arbora.page("/.well-known/oauth-protected-resource/mcp", 404, json!({}));
     assert!(asked(&arbora.url).await.contains("needs no sign-in"));
-    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let silent = format!("http://{}", closed.local_addr().unwrap());
+    let (closed, silent) = ports::bind().await;
     drop(closed);
     assert!(asked(&silent).await.contains("does not answer"));
 }
