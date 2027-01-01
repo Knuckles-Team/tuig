@@ -79,7 +79,7 @@ impl ArboraClient {
         if self.committed_event_reads {
             params["includeCommittedEvent"] = serde_json::Value::Bool(true);
         }
-        self.http
+        self.http()
             .post(url)
             .json(&serde_json::json!({
                 "jsonrpc": "2.0", "id": "task-snapshot",

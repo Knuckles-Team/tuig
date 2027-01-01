@@ -167,7 +167,7 @@ impl ArboraClient {
     async fn advertised_registry(&self) -> Result<(Url, String, Vec<String>), ReadRefusal> {
         let mut url = self.card_url.clone();
         url.set_path("/api/v1/registry");
-        let registry = response_json(self.http.get(url.clone()).send().await).await?;
+        let registry = response_json(self.http().get(url.clone()).send().await).await?;
         let digest = registry
             .get("registry_digest")
             .and_then(Value::as_str)
@@ -197,7 +197,7 @@ impl ArboraClient {
         let mut url = base.clone();
         url.set_path(&format!("/api/v1/ops/{operation}"));
         let body = response_json(
-            self.http
+            self.http()
                 .post(url)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(payload.to_owned())

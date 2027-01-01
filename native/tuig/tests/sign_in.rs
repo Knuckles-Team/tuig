@@ -9,6 +9,7 @@ use std::sync::{LazyLock, Mutex};
 use support::Arbora;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tuig_native::ArboraClient;
 use tuig_native::door::access::{address, client};
 use tuig_native::sign_in::{CLIENT_ID, Keeper, sign_in, sign_out};
 
@@ -162,4 +163,58 @@ async fn an_answer_with_another_state_is_refused() {
         "no code was used"
     );
     assert!(Keeper::kept(&state_dir(), &address(&arbora.url).unwrap(), CLIENT_ID).is_none());
+}
+
+// spec: TUIG-RUNTIME-R032.2
+#[tokio::test]
+async fn work_without_a_window_sends_the_kept_sign_in_and_renews_it() {
+    let _one = ONE.lock().await;
+    let first = json!({"access_token": "a1", "refresh_token": "r1", "expires_in": 92});
+    let arbora = provider(first).await;
+    let good = |state: &str| vec![format!("/callback?code=c1&state={state}")];
+    signed(&arbora, good).await.0.unwrap();
+    let base = address(&arbora.url).unwrap();
+    let keeper = Keeper::kept(&state_dir(), &base, CLIENT_ID).unwrap();
+    let signed_in = ArboraClient::signed_in(&arbora.url, keeper, None).await;
+    let signed_in = signed_in.unwrap();
+    let _ = signed_in.get_task("work-item:1").await;
+    let sent = arbora.with(|state| state.asked.last().unwrap().bearer.clone());
+    assert_eq!(sent.as_deref(), Some("a1"));
+
+    // A sign-in with less than 90 seconds left is renewed; that comes while the task goes on.
+    let next = json!({"access_token": "a2", "refresh_token": "r2", "expires_in": 3600});
+    arbora.page("/token", 200, next);
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    signed_in.stay_signed_in().await.unwrap();
+    let _ = signed_in.get_task("work-item:1").await;
+    let sent = arbora.with(|state| state.asked.last().unwrap().bearer.clone());
+    assert_eq!(sent.as_deref(), Some("a2"));
+    sign_out(&arbora.url, CLIENT_ID, &state_dir()).unwrap();
+}
+
+// spec: TUIG-RUNTIME-R032
+#[tokio::test]
+async fn an_address_that_refuses_or_is_silent_is_not_an_arbora_without_sign_in() {
+    let _one = ONE.lock().await;
+    let page = "/.well-known/oauth-protected-resource/api/v1";
+    let asked = async |url: &str| {
+        let state = state_dir();
+        sign_in(url, CLIENT_ID, &state, None, |_| ())
+            .await
+            .unwrap_err()
+    };
+    let arbora = Arbora::start().await;
+    arbora.page(page, 401, json!({}));
+    assert!(
+        asked(&arbora.url)
+            .await
+            .contains("not the one for programs")
+    );
+    arbora.page(page, 404, json!({}));
+    arbora.page("/.well-known/oauth-protected-resource/mcp", 404, json!({}));
+    assert!(asked(&arbora.url).await.contains("needs no sign-in"));
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let silent = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    assert!(asked(&silent).await.contains("does not answer"));
 }

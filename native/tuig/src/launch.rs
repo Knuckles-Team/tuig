@@ -164,17 +164,31 @@ pub fn remote_client(
     token: Option<&str>,
     auth_mode: AuthMode,
 ) -> Result<ArboraClient, &'static str> {
+    let operator_ca = env::var_os("AGENT_TLS_CA_FILE").filter(|value| !value.is_empty());
+    let trusted = operator_ca.as_deref().map(std::path::Path::new);
+    as_wished(ArboraClient::with_trust(
+        endpoint, token, auth_mode, trusted,
+    )?)
+}
+
+/// The same client for a person who signed in; the sign-in stays fresh.
+#[cfg(unix)]
+pub async fn signed_client(
+    endpoint: &str,
+    keeper: tuig_native::sign_in::Keeper,
+) -> Result<ArboraClient, String> {
+    let operator_ca = surroundings().operator_ca;
+    let signed = ArboraClient::signed_in(endpoint, keeper, operator_ca.as_deref()).await?;
+    Ok(as_wished(signed)?)
+}
+
+/// What the environment says about waiting and reading.
+fn as_wished(client: ArboraClient) -> Result<ArboraClient, &'static str> {
     let timeout = submission_timeout(env::var("AGENT_SUBMISSION_TIMEOUT_SECONDS"))?;
     let include_event = committed_event_reads(env::var("AGENT_INCLUDE_COMMITTED_EVENT"))?;
-    let operator_ca = env::var_os("AGENT_TLS_CA_FILE").filter(|value| !value.is_empty());
-    Ok(ArboraClient::with_trust(
-        endpoint,
-        token,
-        auth_mode,
-        operator_ca.as_deref().map(std::path::Path::new),
-    )?
-    .with_submission_timeout(timeout)?
-    .with_committed_event_reads(include_event))
+    Ok(client
+        .with_submission_timeout(timeout)?
+        .with_committed_event_reads(include_event))
 }
 
 /// The colours that the person asked for.

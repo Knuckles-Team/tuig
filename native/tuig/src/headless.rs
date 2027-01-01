@@ -3,6 +3,7 @@ use tuig_native::{
     ArboraClient, TaskSnapshot, TaskSubmission,
     correlation::{TaskCorrelation, TaskState},
     one_shot::{Attestation, OneShotRequest, evidence},
+    terminal_event::TerminalEvent,
 };
 
 fn result(state: TaskState) -> Result<bool, &'static str> {
@@ -21,7 +22,7 @@ pub async fn run(
     client: &ArboraClient,
     task_id: Option<&str>,
     submission: Option<&TaskSubmission>,
-) -> Result<(), &'static str> {
+) -> Result<(), String> {
     tokio::time::timeout(
         Duration::from_secs(4 * 60 * 60),
         observe(client, task_id, submission),
@@ -34,7 +35,7 @@ async fn observe(
     client: &ArboraClient,
     task_id: Option<&str>,
     submission: Option<&TaskSubmission>,
-) -> Result<(), &'static str> {
+) -> Result<(), String> {
     let mut snapshot = start(client, task_id, submission).await?;
     let binding = snapshot.correlation.clone();
     let mut previous = String::new();
@@ -44,8 +45,19 @@ async fn observe(
             return Ok(());
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
+        stay_signed_in(client).await?;
         snapshot = client.refresh_task(&binding).await?;
     }
+}
+
+#[cfg(unix)]
+async fn stay_signed_in(client: &ArboraClient) -> Result<(), String> {
+    client.stay_signed_in().await
+}
+
+#[cfg(not(unix))]
+async fn stay_signed_in(_client: &ArboraClient) -> Result<(), String> {
+    Ok(())
 }
 
 async fn start(
@@ -85,23 +97,27 @@ fn snapshot_status(snapshot: &TaskSnapshot) -> String {
         .as_deref()
         .map(|profile| format!("Model profile: {profile}\n"))
         .unwrap_or_default();
+    let committed = match &snapshot.terminal_event {
+        TerminalEvent::Available(_) => format!("\n\n{}", snapshot.terminal_event.text()),
+        _ => String::new(),
+    };
+    // The answer stands first; what only names and counts the work stands below it.
     format!(
-        "Task ID: {}\nContext ID: {}\nRun ID: {}\n{profile}State: {state}\n{approval}\n{}\n\n{}\n\n{}",
+        "State: {state}\n{approval}\n{}\n\n{profile}{}\n\nTask ID: {}\nContext ID: {}\nRun ID: {}{committed}",
+        snapshot.output.text(),
+        snapshot.usage.text(),
         snapshot.correlation.task_id(),
         snapshot.correlation.context_id(),
         snapshot.correlation.run_id().unwrap_or("unavailable"),
-        snapshot.terminal_event.text(),
-        snapshot.output.text(),
-        snapshot.usage.text(),
     )
 }
 
 // contract: TUIG-RUNTIME-R002.8.2
-pub async fn one_shot(client: &ArboraClient, request: &OneShotRequest) -> Result<(), &'static str> {
+pub async fn one_shot(client: &ArboraClient, request: &OneShotRequest) -> Result<(), String> {
     let submission = TaskSubmission::tool_task(request);
     tokio::select! {
         biased;
-        _ = tokio::signal::ctrl_c() => Err("Detached from the one-shot task; no remote task was canceled."),
+        _ = tokio::signal::ctrl_c() => Err("Detached from the one-shot task; no remote task was canceled.".to_owned()),
         result = tokio::time::timeout(
             Duration::from_secs(4 * 60 * 60),
             observe_one_shot(client, request, &submission),
@@ -113,7 +129,7 @@ async fn observe_one_shot(
     client: &ArboraClient,
     request: &OneShotRequest,
     submission: &TaskSubmission,
-) -> Result<(), &'static str> {
+) -> Result<(), String> {
     let mut snapshot = client.submit_task(submission).await?;
     let binding = snapshot.correlation.clone();
     let mut previous = String::new();
@@ -128,9 +144,10 @@ async fn observe_one_shot(
         let outcome = result(snapshot.state);
         if outcome != Ok(false) {
             write_status(&evidence(request, &snapshot, &attestation))?;
-            return outcome.map(|_| ());
+            return outcome.map(|_| ()).map_err(str::to_owned);
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
+        stay_signed_in(client).await?;
         snapshot = client.refresh_task(&binding).await?;
     }
 }
@@ -162,7 +179,6 @@ mod tests {
     use serde_json::{Value, json};
     use std::ffi::OsString;
     use tuig_native::task_output::TaskOutput;
-    use tuig_native::terminal_event::TerminalEvent;
     use tuig_native::turn_usage::TurnUsage;
 
     fn args(values: &[&str]) -> Vec<OsString> {
@@ -275,6 +291,11 @@ mod tests {
         snapshot.output = TaskOutput::Text("[bold]model reply\nsecond line".to_owned());
         let text = snapshot_status(&snapshot);
         assert!(text.contains("[bold]model reply\nsecond line"), "{text}");
+        assert!(
+            text.find("model reply") < text.find("Task ID:"),
+            "the answer stands first: {text}"
+        );
+        assert!(!text.contains("point-read"), "{text}");
     }
 
     // spec: TUIG-RUNTIME-R012.6.1

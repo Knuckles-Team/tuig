@@ -24,6 +24,8 @@ pub mod served_command;
 #[cfg(unix)]
 pub mod sign_in;
 #[cfg(unix)]
+mod signed;
+#[cfg(unix)]
 pub mod state_dir;
 pub mod task_history;
 pub mod task_output;
@@ -181,7 +183,10 @@ impl AuthMode {
 }
 
 pub struct ArboraClient {
-    http: Client,
+    http: std::sync::RwLock<Client>,
+    operator_ca: Option<std::path::PathBuf>,
+    #[cfg(unix)]
+    renewal: Option<signed::Renewal>,
     card_url: Url,
     authenticated: bool,
     auth_mode: AuthMode,
@@ -220,7 +225,10 @@ impl ArboraClient {
         url.set_path("/.well-known/agent-card.json");
         let http = Self::transport(headers, auth_mode, operator_ca)?;
         Ok(Self {
-            http,
+            http: std::sync::RwLock::new(http),
+            operator_ca: operator_ca.map(Path::to_path_buf),
+            #[cfg(unix)]
+            renewal: None,
             card_url: url,
             authenticated: token.is_some(),
             auth_mode,
@@ -228,6 +236,13 @@ impl ArboraClient {
             committed_event_reads: false,
             clock: clock::Clock::system(),
         })
+    }
+
+    /// The transport with the credential of the moment.
+    fn http(&self) -> Client {
+        let held = self.http.read();
+        held.unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// Replace the time source that expiry checks read.
@@ -406,7 +421,7 @@ impl ArboraClient {
         let mut url = self.card_url.clone();
         url.set_path("/a2a");
         let mut request = self
-            .http
+            .http()
             .post(url)
             .timeout(self.submission_timeout)
             .header("Idempotency-Key", submission.message_id());
@@ -464,7 +479,7 @@ impl ArboraClient {
         unavailable: &'static str,
     ) -> Result<(), &'static str> {
         let response = self
-            .http
+            .http()
             .get(self.card_url.clone())
             .send()
             .await
@@ -518,7 +533,7 @@ impl ArboraClient {
         let mut url = self.card_url.clone();
         url.set_path("/a2a");
         let response = self
-            .http
+            .http()
             .post(url)
             .json(&serde_json::json!({
                 "jsonrpc": "2.0",
@@ -553,7 +568,7 @@ impl ArboraClient {
     // contract: TUIG-RUNTIME-R002.7
     pub async fn discover(&self) -> Result<String, &'static str> {
         let mut response = self
-            .http
+            .http()
             .get(self.card_url.clone())
             .send()
             .await

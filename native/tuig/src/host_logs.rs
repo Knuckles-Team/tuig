@@ -301,7 +301,7 @@ async fn post(client: &ArboraClient, path: &str, body: Value) -> Result<Value, &
         let mut url = client.card_url.clone();
         url.set_path(path);
         let mut response = client
-            .http
+            .http()
             .post(url)
             .json(&body)
             .send()

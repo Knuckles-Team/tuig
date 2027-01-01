@@ -150,7 +150,7 @@ impl ArboraClient {
         let message = plan_confirm_message(id, binding, plan);
         let mut url = self.card_url.clone();
         url.set_path("/a2a");
-        self.http
+        self.http()
             .post(url)
             .json(&serde_json::json!({
                 "jsonrpc": "2.0",

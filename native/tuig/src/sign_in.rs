@@ -29,6 +29,9 @@ const RESOURCE: [&str; 2] = [
     "/.well-known/oauth-protected-resource/mcp",
 ];
 const NO_SIGN_IN: &str = "This Arbora names no identity provider, so it needs no sign-in";
+const NO_ANSWER: &str = "Arbora does not answer at this address. Check AGENT_URL";
+const NO_DOOR: &str =
+    "This address is not the one for programs. Set AGENT_URL to the address of Arbora's MCP door";
 const RUN_OUT: &str = "Your sign-in has ended. Sign in again: tuig --sign-in";
 
 /// What the provider gave, as the file holds it.
@@ -241,21 +244,36 @@ struct Provider {
     token_endpoint: String,
 }
 
+/// The provider that one page names. "No page" is the only answer that means "no sign-in".
+async fn issuer(http: &Client, page: Url) -> Result<String, &'static str> {
+    let sent = http.get(page).timeout(PROVIDER).send().await;
+    let answer = sent.map_err(|_| NO_ANSWER)?;
+    if answer.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(NO_SIGN_IN);
+    }
+    if !answer.status().is_success() {
+        return Err(NO_DOOR);
+    }
+    let said: Value = answer.json().await.map_err(|_| NO_DOOR)?;
+    let named = said["authorization_servers"][0].as_str();
+    named.map(str::to_owned).ok_or(NO_SIGN_IN)
+}
+
 /// The identity provider that this arbora names itself.
 async fn provider(http: &Client, base: &Url) -> Result<Provider, &'static str> {
-    let mut issuer = None;
+    let mut found = Err(NO_SIGN_IN);
     for path in RESOURCE {
         let mut url = base.clone();
         url.set_path(path);
-        let named = document(http, url).await;
-        issuer = named
-            .and_then(|said| said["authorization_servers"][0].as_str().map(str::to_owned))
-            .or(issuer);
-        if issuer.is_some() {
-            break;
+        match issuer(http, url).await {
+            Err(why) if why == NO_SIGN_IN => {}
+            other => {
+                found = other;
+                break;
+            }
         }
     }
-    let issuer = issuer.ok_or(NO_SIGN_IN)?;
+    let issuer = found?;
     let about = format!(
         "{}/.well-known/openid-configuration",
         issuer.trim_end_matches('/')

@@ -333,6 +333,11 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: The person must work without naming a secret.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/src/state_dir.rs::tests::a_local_secret_counts_only_when_nobody_else_can_read_it`.
+- [x] T295 [US1] TUIG-RUNTIME-R032.2 Work without a window uses the kept sign-in.
+  - Files: `native/tuig/src/signed.rs`, `native/tuig/src/launch.rs`, `native/tuig/src/remote_work.rs`, `native/tuig/tests/sign_in.rs`.
+  - Outcome: The task runs in the name of that person until it ends.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/sign_in.rs::work_without_a_window_sends_the_kept_sign_in_and_renews_it`.
 - [ ] T208 [US1] TUIG-RUNTIME-R033 The text of the model is shown as rich text.
   - Files: `native/tuig/src/work/rich.rs`, `native/tuig/tests/rich_text.rs`.
   - Outcome: The person must tell the parts of an answer apart at one look.
@@ -424,3 +429,13 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/pipe_window.rs::another_program_shows_a_conversation_and_answers_its_question`.
 - [x] T282 [US1] TUIG-RUNTIME-R028 Ship the repository development skill under `skills/tuig-development`.
+- [ ] T296 [US1] TUIG-RUNTIME-R043 Every enabled connector has its own app in the terminal. Size: L, 2 PRs, 12 hours.
+  - Files: new: `native/tuig/tests/connector_app.rs`.
+  - Outcome: The person must be able to read and do there what their rights allow.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/connector_app.rs::a_description_becomes_lists_details_and_forms`.
+- [ ] T297 [US1] TUIG-RUNTIME-R043.1 The terminal opens and gives addresses of the other front doors, and shows the city as text. Size: M, 1 PR, 6 hours.
+  - Files: new: `native/tuig/tests/door_address.rs`.
+  - Outcome: The same thing must be open in the terminal, or a door that can show it is named.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `native/tuig/tests/door_address.rs::each_kind_of_address_opens_or_names_a_door`.

@@ -159,7 +159,7 @@ impl ArboraClient {
         let mut url = self.card_url.clone();
         url.set_path("/a2a");
         let mut response = self
-            .http
+            .http()
             .post(url)
             .json(&serde_json::json!({
                 "jsonrpc": "2.0",

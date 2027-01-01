@@ -20,6 +20,12 @@ mod presentation;
 #[cfg(unix)]
 mod remote_work;
 use launch::{caller_credential, launch_targets, remote_client, require_credential};
+use tuig_native::{ArboraClient, AuthMode};
+
+#[cfg(unix)]
+type Kept = tuig_native::sign_in::Keeper;
+#[cfg(not(unix))]
+type Kept = std::convert::Infallible;
 
 const CLI_HELP: &str = "Tuig: native Arbora terminal
 
@@ -120,19 +126,20 @@ async fn read_one_shot_request() -> Result<Vec<u8>, &'static str> {
 }
 
 // contract: TUIG-RUNTIME-R002.8.3
-async fn run_one_shot(endpoint: &str) -> Result<(), &'static str> {
+async fn run_one_shot(endpoint: &str) -> Result<(), String> {
     if env::var_os("AGENT_TASK_ID").is_some() {
-        return Err("--one-shot cannot be combined with AGENT_TASK_ID");
+        return Err("--one-shot cannot be combined with AGENT_TASK_ID".to_owned());
     }
     let (token, auth_mode) = caller_credential()?;
+    let kept = kept_sign_in(endpoint, token.as_deref(), auth_mode);
     require_credential(
         true,
-        token.is_some(),
+        token.is_some() || kept.is_some(),
         auth_mode,
         "Submission requires a caller credential",
     )?;
     let request = OneShotRequest::parse(&read_one_shot_request().await?)?;
-    let client = remote_client(endpoint, token.as_deref(), auth_mode)?;
+    let client = printing_client(endpoint, token.as_deref(), auth_mode, kept).await?;
     headless::one_shot(&client, &request).await
 }
 
@@ -199,12 +206,48 @@ async fn launch_app(args: Vec<OsString>) -> Result<(), String> {
         return run_local(local).await;
     }
     if cli::one_shot(&args)? {
-        return Ok(run_one_shot(&endpoint()).await?);
+        return run_one_shot(&endpoint()).await;
     }
     if let Some(wanted) = cli::sign_in(&args)? {
         return run_sign_in(wanted).await;
     }
     launch_remote(&args).await
+}
+
+/// Who calls without a window: a credential from the environment wins over the kept sign-in.
+#[cfg(unix)]
+fn kept_sign_in(endpoint: &str, token: Option<&str>, mode: AuthMode) -> Option<Kept> {
+    (token.is_none() && mode == AuthMode::Bearer)
+        .then(|| remote_work::sign_in_for(endpoint))
+        .flatten()
+}
+
+#[cfg(not(unix))]
+fn kept_sign_in(_endpoint: &str, _token: Option<&str>, _mode: AuthMode) -> Option<Kept> {
+    None
+}
+
+#[cfg(unix)]
+async fn printing_client(
+    endpoint: &str,
+    token: Option<&str>,
+    mode: AuthMode,
+    kept: Option<Kept>,
+) -> Result<ArboraClient, String> {
+    match kept {
+        Some(keeper) => launch::signed_client(endpoint, keeper).await,
+        None => Ok(remote_client(endpoint, token, mode)?),
+    }
+}
+
+#[cfg(not(unix))]
+async fn printing_client(
+    endpoint: &str,
+    token: Option<&str>,
+    mode: AuthMode,
+    _kept: Option<Kept>,
+) -> Result<ArboraClient, String> {
+    Ok(remote_client(endpoint, token, mode)?)
 }
 
 /// Open the window, or print one task without it.
@@ -215,9 +258,11 @@ async fn launch_remote(args: &[OsString]) -> Result<(), String> {
         return run_window(cli::window(&args)?).await;
     }
     let (token, auth_mode) = caller_credential()?;
-    let (task_id, submission) = launch_targets(&args, token.is_some(), auth_mode)?;
-    let client = remote_client(&endpoint(), token.as_deref(), auth_mode)?;
-    Ok(headless::run(&client, task_id.as_deref(), submission.as_ref()).await?)
+    let kept = kept_sign_in(&endpoint(), token.as_deref(), auth_mode);
+    let known = token.is_some() || kept.is_some();
+    let (task_id, submission) = launch_targets(&args, known, auth_mode)?;
+    let client = printing_client(&endpoint(), token.as_deref(), auth_mode, kept).await?;
+    headless::run(&client, task_id.as_deref(), submission.as_ref()).await
 }
 
 fn report_error(error: &str) {

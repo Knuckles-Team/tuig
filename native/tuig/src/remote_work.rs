@@ -33,6 +33,16 @@ fn kept(here: &Surroundings, base: &Url) -> Keeper {
         .unwrap_or(Keeper::Nobody)
 }
 
+/// The kept sign-in for the work without a window, when nothing else says who calls.
+// contract: TUIG-RUNTIME-R032.2
+pub fn sign_in_for(endpoint: &str) -> Option<Keeper> {
+    let here = surroundings();
+    match kept(&here, &address(endpoint).ok()?) {
+        Keeper::Nobody => None,
+        keeper => Some(keeper),
+    }
+}
+
 fn access(endpoint: &str, here: &Surroundings) -> Result<Access, &'static str> {
     let base = address(endpoint)?;
     let (token, mode) = caller_credential()?;
