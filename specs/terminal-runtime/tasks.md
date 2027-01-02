@@ -511,3 +511,8 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
 - [ ] T315 [US1] TUIG-RUNTIME-R064 Apps are shown and used in the terminal. Size: L, 1 PR, 12 hours.
 - [ ] T316 [US1] TUIG-RUNTIME-R062 A block in the terminal tells its state and shows data as text. Size: S, 1 PR, 4 hours.
 - [ ] T317 [US1] TUIG-RUNTIME-R063 An agent can join the app that is open in the terminal. Size: S, 1 PR, 4 hours.
+- [ ] T331 [US1] TUIG-RUNTIME-R073 The files that arbora keeps are a list with entries.
+  - Files: `native/tuig/src/work/lists.rs`.
+  - Outcome: Documents and workspace files listed and read.
+  - Refusal triggers: none.
+  - Accept: `cargo test --test lists`.
