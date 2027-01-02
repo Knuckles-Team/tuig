@@ -18,12 +18,12 @@ The terminal sends one authenticated `POST /api/v1/ops/<op>` through the existin
 
 ## Refusal codes
 
-A refusal is served as `{"ok": false, "error": {code, source, message, retryable, details}}`. A refused read passes through as `OPERATION_REFUSED` like every other read; the status line reflects no served detail beyond that. A draft the door refuses locally (`WorldCommandError`: unknown query, missing argument, malformed number, out-of-range point or radius, antimeridian-crossing box, inverted window) never reaches the network and surfaces as the status line, never a submitted task. The stable refusal codes are defined by the provider rows above.
+A refusal is served as `{"ok": false, "error": {code, source, message, retryable, details}}`. A refused read passes through as `OPERATION_REFUSED` like every other read; the status line reflects no served detail beyond that. A draft that names an unknown query, misses an argument or holds a malformed number, an out-of-range point or radius, an antimeridian-crossing box or an inverted window never reaches the network and surfaces as the status line, never a submitted task. The stable refusal codes are defined by the provider rows above.
 
 ## Authoritative types
 
-The served envelope builders in `arbora/api/ops/world.py` are the authority. The terminal's types are the `WorldCommand` served operation and JSON payload of native/tuig/src/world_command.rs and the envelope rendering of native/tuig/src/world_view.rs; drift at this seam is caught by the command's parse tests and the view's render tests.
+The served envelope builders in `arbora/api/ops/world.py` are the authority. The terminal's types are the envelope rendering of native/tuig/src/world_view.rs; drift at this seam is caught by the view's render tests. The command that sends a query is not built.
 
 ## Test vectors
 
-The consumer vectors are `native/tuig/src/world_command.rs::tests::nearby_routes_to_the_served_operation` and its siblings: every subcommand reaches its served id with its payload, and the closed refusals never reach the network; and `native/tuig/src/world_view.rs::tests::items_render_the_served_facts_and_mark_the_gaps` and its sibling: one envelope renders as aligned text, with honest empty, truncated and unreadable answers. The provider vectors ship with arbora's world-query tests.
+The consumer vectors are `native/tuig/src/world_view.rs::tests::items_render_the_served_facts_and_mark_the_gaps` and its sibling: one envelope renders as aligned text, with honest empty, truncated and unreadable answers. The provider vectors ship with arbora's world-query tests.

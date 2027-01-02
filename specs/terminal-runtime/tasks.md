@@ -439,3 +439,75 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: The same thing must be open in the terminal, or a door that can show it is named.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `native/tuig/tests/door_address.rs::each_kind_of_address_opens_or_names_a_door`.
+- [x] T298 [US1] TUIG-RUNTIME-R044 The conversations of every front door are listed, opened, continued, renamed and removed in the window. Size: M, 1 PR, 6 hours.
+  - Files: new: `native/tuig/src/work/shared.rs`, `native/tuig/tests/shared_conversations.rs`.
+  - Outcome: The person must be able to go on in the terminal with what began on another device.
+  - Refusal triggers: NOT_FOUND starts a new conversation; REVISION_CONFLICT keeps the conversation and says that a run works.
+  - Accept: `native/tuig/tests/shared_conversations.rs::an_opened_conversation_goes_on_under_its_context`.
+- [x] T299 [US1] TUIG-RUNTIME-R045 A run of a shared conversation is stopped and answered in the window. Size: M, 1 PR, 5 hours.
+  - Files: new: `native/tuig/src/work/approvals.rs`, `native/tuig/tests/shared_waits.rs`.
+  - Outcome: The window must stop the run with `agents.tasks.cancel` and send an answer with `approvals.decide` and the digest of what was shown.
+  - Refusal triggers: APPROVAL_REQUIRED, SELF_APPROVAL, ALREADY_DECIDED, PLAN_MISMATCH, PLAN_EXPIRED, NOT_FOUND.
+  - Accept: `native/tuig/tests/shared_waits.rs::a_waiting_run_shows_exactly_what_would_run_and_takes_a_yes`.
+- [x] T300 [US1] TUIG-RUNTIME-R046 Everything that waits for the person stands in one list, with its number on the screen. Size: M, 1 PR, 6 hours.
+  - Files: new: `native/tuig/tests/approvals.rs`.
+  - Outcome: The window must read `approvals.list` and `approvals.get` and send a decision with `approvals.decide` once.
+  - Refusal triggers: APPROVAL_REQUIRED, SELF_APPROVAL, ALREADY_DECIDED, PLAN_MISMATCH, PLAN_EXPIRED, NOT_FOUND.
+  - Accept: `native/tuig/tests/approvals.rs::the_list_holds_what_the_person_may_answer_and_the_line_below_counts_it`.
+- [x] T301 [US1] TUIG-RUNTIME-R047 The stop of all agents is set, shown and ended in the window. Size: S, 1 PR, 3 hours.
+  - Files: new: `native/tuig/src/work/halt.rs`, `native/tuig/tests/halt.rs`.
+  - Outcome: The window must read `agents.autonomy.state` and send `agents.autonomy.stop` or `agents.autonomy.lift`, and show the stop while it holds.
+  - Refusal triggers: SCOPE_REQUIRED, CONFIRMATION_REQUIRED.
+  - Accept: `native/tuig/tests/halt.rs::two_keys_stop_all_agents_from_anywhere_and_the_stop_stays_in_sight`.
+- [x] T302 [US1] TUIG-RUNTIME-R048 The runs of the agents are listed, shown and led in the window, and the unused command readers are removed. Size: M, 1 PR, 6 hours.
+  - Files: new: `native/tuig/src/work/runs.rs`, `native/tuig/tests/runs.rs`.
+  - Outcome: The window must read `agents.tasks.list`, `agents.tasks.get`, `runs.calls` and `runs.execution_graph`, and lead a run with `agents.tasks.pause`, `agents.tasks.resume` or `agents.tasks.cancel`.
+  - Refusal triggers: NOT_FOUND, RUN_NOT_FOUND.
+  - Accept: `native/tuig/tests/runs.rs::the_list_holds_the_runs_with_the_newest_first`.
+- [x] T303 [US1] TUIG-RUNTIME-R049 A chat account is linked, listed and disconnected in the window. Size: S, 1 PR, 3 hours.
+  - Files: new: `native/tuig/src/work/links.rs`, `native/tuig/tests/chat_links.rs`.
+  - Outcome: The window must read `messaging.links.list`, make a code with `messaging.links.code` and end a link with `messaging.links.remove`.
+  - Refusal triggers: UNAVAILABLE, PRINCIPAL_NOT_ALLOWED, NOT_FOUND.
+  - Accept: `native/tuig/tests/chat_links.rs::a_code_is_shown_with_its_words_and_is_gone_with_its_panel`.
+- [x] T304 [US1] TUIG-RUNTIME-R050 Every described operation is found and run from the window. Size: M, 1 PR, 3 hours.
+  - Files: new: `native/tuig/src/work/all.rs`, `native/tuig/tests/all_operations.rs`.
+  - Outcome: The window must read `/api/v1/openapi.json` and run any operation of it.
+  - Refusal triggers: SCOPE_REQUIRED, POLICY_DENIED, CONFIRMATION_REQUIRED.
+  - Accept: `native/tuig/tests/all_operations.rs::everything_is_listed_by_area_and_found_by_title_and_id`.
+- [x] T305 [US1] TUIG-RUNTIME-R051 What is remembered is listed and one memory is forgotten. Size: M, 1 PR, 3 hours.
+  - Files: new: `native/tuig/src/work/memories.rs`, `native/tuig/tests/memories.rs`.
+  - Outcome: The window must show the memories that `memories.list` returns.
+  - Refusal triggers: SCOPE_REQUIRED, POLICY_DENIED.
+  - Accept: `native/tuig/tests/memories.rs::what_is_remembered_is_listed_and_forgotten_only_after_a_yes`.
+- [x] T306 [US1] TUIG-RUNTIME-R052 A picture is sent to an agent from the window. Size: M, 1 PR, 3 hours.
+  - Files: new: `native/tuig/src/work/send.rs`, `native/tuig/tests/send_picture.rs`.
+  - Outcome: The window must send the picture as a file part of `agents.run`.
+  - Refusal triggers: INVALID_ARGUMENT, SCOPE_REQUIRED, UNAVAILABLE.
+  - Accept: `native/tuig/tests/send_picture.rs::a_picture_is_sent_with_words_and_another_file_is_refused`.
+- [x] T307 [US1] TUIG-RUNTIME-R053 Schedules are listed and led from their rows. Size: M, 1 PR, 3 hours.
+  - Files: new: `native/tuig/src/work/schedules.rs`, `native/tuig/tests/schedules.rs`.
+  - Outcome: The window must show the schedules that `evolution.schedules.list` returns.
+  - Refusal triggers: NOT_FOUND, SCOPE_REQUIRED, UNAVAILABLE.
+  - Accept: `native/tuig/tests/schedules.rs::a_chosen_schedule_shows_its_runs_is_paused_and_is_deleted_after_a_yes`.
+- [x] T308 [US1] TUIG-RUNTIME-R054 The person saves a finished run as a workflow.
+  - Files: new: `native/tuig/tests/saved.rs`.
+  - Outcome: The person saves a finished run as a workflow.
+  - Refusal triggers: INVALID_ARGUMENT.
+  - Accept: `cargo test --manifest-path native/tuig/Cargo.toml --test saved`.
+- [x] T309 [US1] TUIG-RUNTIME-R055 The person starts, reads and deletes their saved workflows.
+  - Files: new: `native/tuig/tests/saved.rs`.
+  - Outcome: The person starts, reads and deletes their saved workflows.
+  - Refusal triggers: INVALID_ARGUMENT, CONFIRMATION_REQUIRED.
+  - Accept: `cargo test --manifest-path native/tuig/Cargo.toml --test saved`.
+- [x] T310 [US1] TUIG-RUNTIME-R056 The person goes on after a run that ended.
+- [x] T311 [US1] TUIG-RUNTIME-R057 The person's rights are read from arbora.
+- [x] T312 [US1] TUIG-RUNTIME-R058 A page that the person can not use says who can.
+- [x] T313 [US1] TUIG-RUNTIME-R059 All operations are shown only on request.
+- [x] T314 [US1] TUIG-RUNTIME-R060 An arbora that just started is waited for.
+  - Files: new: `native/tuig/tests/saved.rs`.
+  - Outcome: The person goes on after a run that ended.
+  - Refusal triggers: HISTORY_REVISION_CONFLICT.
+  - Accept: `cargo test --manifest-path native/tuig/Cargo.toml --test saved`.
+- [ ] T315 [US1] TUIG-RUNTIME-R064 Apps are shown and used in the terminal. Size: L, 1 PR, 12 hours.
+- [ ] T316 [US1] TUIG-RUNTIME-R062 A block in the terminal tells its state and shows data as text. Size: S, 1 PR, 4 hours.
+- [ ] T317 [US1] TUIG-RUNTIME-R063 An agent can join the app that is open in the terminal. Size: S, 1 PR, 4 hours.

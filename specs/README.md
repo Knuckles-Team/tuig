@@ -11,6 +11,7 @@ Each `specs/<lower-kebab-name>/` directory contains `spec.md` (behavior and acce
 | Spec | Requirement family | Scope |
 |---|---|---|
 | [Terminal Arbora operation client](terminal-runtime/spec.md) | TUIG-RUNTIME | TUI command, transport, PLAN confirmation and fail-closed approval boundary |
+| [Repo onboarding video](repo-onboarding-video/spec.md) | TUIG-VIDEO | The narrated onboarding video: committed source and release asset |
 
 ## State legend
 

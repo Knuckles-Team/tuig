@@ -6,7 +6,7 @@
 - Client: `native/tuig/src/lib.rs:185` (`ArboraClient::new`) builds the served client for `TUIG-RUNTIME-R001` and `TUIG-RUNTIME-R002`.
 - Approval: `native/tuig/src/coding_approval.rs:278` (`CodingApprovalState::decide`) owns approval for `TUIG-RUNTIME-R011`.
 - Refusal text: `native/tuig/src/host_effects.rs:371` (`refusal_reason`) maps approval errors to the codes the R011 rows name.
-- World door: `native/tuig/src/world_command.rs:53` (`WorldCommand::parse_command`) and `native/tuig/src/world_view.rs:12` (`render`) serve `TUIG-RUNTIME-R018` and `TUIG-RUNTIME-R019`.
+- World view: `native/tuig/src/world_view.rs` (`render`) serves `TUIG-RUNTIME-R019`; the `/world` command of `TUIG-RUNTIME-R018` is not built.
 - Constitution: `.specify/memory/constitution.md:15` (R-I native only), `:23` (R-II Arbora owns the lifecycle), `:31` (R-III fail closed), `:39` (R-IV keyboard access).
 - Contracts: `contracts/world-envelope.md:1`, `contracts/workstream-peer.md:1`, `contracts/coding-session-admission.md:1`, `contracts/client-capability-toolset.md:1`, `contracts/harness-config.md:1`.
 - Store: none; the terminal keeps session state in memory and the saved session record in `native/tuig/src/workstream.rs:1`.
