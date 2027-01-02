@@ -516,3 +516,4 @@ Tasks follow the rows in dependency order. A task names one requirement row and 
   - Outcome: Documents and workspace files listed and read.
   - Refusal triggers: none.
   - Accept: `cargo test --test lists`.
+- [ ] T332 [US1] TUIG-RUNTIME-R074 The terminal client lists connectors and changes them with approval. Size: M, 1 PR, 6 hours.

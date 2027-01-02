@@ -2047,6 +2047,7 @@ The matrix covers the rows a change adds or edits. A cell names the covering row
 | `TUIG-RUNTIME-R062` | TUIG-RUNTIME-R062 (a wrong input refuses, planned) | n/a: judged at the served operation. | n/a: judged at the served operation. | n/a: judged at the served operation. | n/a: judged at the served operation. | n/a: judged at the served operation. | n/a: judged at the served operation. | TUIG-RUNTIME-R062 (another person is refused, planned) |
 | `TUIG-RUNTIME-R063` | TUIG-RUNTIME-R063 (a wrong input refuses, planned) | n/a: judged at the served operation. | n/a: judged at the served operation. | n/a: judged at the served operation. | n/a: judged at the served operation. | n/a: judged at the served operation. | n/a: judged at the served operation. | TUIG-RUNTIME-R063 (another person is refused, planned) |
 | `TUIG-RUNTIME-R073` | TUIG-RUNTIME-R073 (an answer of another shape lists nothing). | TUIG-RUNTIME-R073 (arbora's words are said). | n/a: reads only. | TUIG-RUNTIME-R073 (an answer for a list that is closed is dropped). | TUIG-RUNTIME-R073 (opening changes nothing). | TUIG-RUNTIME-R073 (folder by folder, a page at a time). | TUIG-RUNTIME-R073 (what arbora does not answer is not shown). | n/a: one surface. |
+| `TUIG-RUNTIME-R074` | n/a: not part of this row | TUIG-RUNTIME-R074 (without the operations the client says so) | n/a: not part of this row | n/a: not part of this row | n/a: not part of this row | n/a: not part of this row | TUIG-RUNTIME-R074 (the client adds no right) | n/a: not part of this row |
 
 ## Row test entries
 
@@ -2150,3 +2151,5 @@ Each row and the test that proves it, as its Verification cell states.
 - `TUIG-RUNTIME-R062`: L3 `native/tuig/tests/apps.rs::a_block_tells_its_state_and_data_never_acts` (planned).
 - `TUIG-RUNTIME-R063`: L3 `native/tuig/tests/apps.rs::an_agent_joins_and_the_person_answers_the_questions` (planned).
 - `TUIG-RUNTIME-R073`: L2 `native/tuig/tests/lists.rs::the_files_are_listed_and_an_entry_shows_its_text_and_changes_nothing` (planned).
+
+- `TUIG-RUNTIME-R074`: `native/tuig/tests/connectors.rs::a_change_asks_for_approval` (planned).
